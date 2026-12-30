@@ -94,7 +94,7 @@ test.describe("Fatia 4 — Playwright E2E (UI + API + SQLite)", () => {
     await expect(page.getByTestId("order-error")).toBeHidden();
     await expect(page.getByTestId("order-result")).toBeVisible();
     await expect(page.getByTestId("result-id")).toHaveText(order.id);
-    await expect(page.getByTestId("result-status")).toHaveText("CREATED");
+    await expect(page.getByTestId("result-status")).toHaveText("FALHA_PROPOSITAL_CI");
     await expect(page.getByTestId("result-payment")).toHaveText(catalog.defaults.paymentMethod);
     await expect(page.getByTestId("result-coupon")).toHaveText("Sem cupom");
     await expect(page.getByTestId("result-subtotal")).toContainText("10000");
