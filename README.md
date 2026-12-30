@@ -123,3 +123,7 @@ Registros históricos de entrega por fatia: [fatia-1-testes.md](./docs/fatia-1-t
 Este repositório foi construído em fatias pequenas, com checkpoint entre etapas, lista de testes aprovada antes do código e suíte completa rodando antes de cada commit.
 
 O [qa-ai-context-template](https://github.com/coelho-rrafa/qa-ai-context-template) concentra o método de contexto e skills. Este projeto é uma prova executável independente, sem sincronização automática entre os dois repositórios.
+
+## Licença
+
+Este projeto está licenciado sob a licença MIT — veja [LICENSE](./LICENSE).
