@@ -12,6 +12,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { generateEvidenceReport } from "../../scripts/evidence-report.js";
 import type {
   DbVerificationArtifact,
   EvidenceIndexArtifact,
@@ -109,6 +110,7 @@ function captureFileFingerprint(filePath: string): FileFingerprint {
 
 let tmpRoot = "";
 let evidenceDir = "";
+let failEvidenceDir = "";
 let htmlReportDir = "";
 let mainHtmlReportPath = "";
 let mainHtmlReportBefore: FileFingerprint = { exists: false, mtimeMs: null, size: null };
@@ -335,7 +337,7 @@ describe("Fatia E1/E4 — Pacotes de evidência gerados pelo Playwright (testes 
   });
 
   it("10. M1/M4: falha controlada E2E gera pacote com status failed sem alterar relatório HTML principal", () => {
-    const failEvidenceDir = join(tmpRoot, "evidence-failure");
+    failEvidenceDir = join(tmpRoot, "evidence-failure");
     const failArtifactsDir = join(tmpRoot, "artifacts-failure");
     const failHtmlReportDir = join(tmpRoot, "html-report-failure");
     const failConfigPath = join(tmpRoot, "playwright.failure-check.config.mjs");
@@ -416,5 +418,83 @@ describe("Fatia E1/E4 — Pacotes de evidência gerados pelo Playwright (testes 
     // M1: relatório HTML principal da execução anterior não pode ser criado nem modificado
     const mainHtmlReportAfter = captureFileFingerprint(mainHtmlReportPath);
     assert.deepEqual(mainHtmlReportAfter, mainHtmlReportBefore);
+  });
+
+  it("11. R1-9: gera relatório HTML sobre pacotes reais (api, e2e e falha controlada) com links íntegros", () => {
+    const mainReport = generateEvidenceReport({
+      evidenceDir,
+      generatedAt: "2026-12-30T12:00:00.000Z",
+    });
+
+    assert.equal(mainReport.summary.validBundles, 14);
+    assert.equal(mainReport.summary.invalidBundles, 0);
+    assert.equal(mainReport.summary.byProject.api, 8);
+    assert.equal(mainReport.summary.byProject.e2e, 6);
+    assert.equal(mainReport.summary.byStatus.passed, 14);
+    assert.equal(mainReport.outputFilePath, join(evidenceDir, "index.html"));
+
+    const html = readFileSync(mainReport.outputFilePath, "utf8");
+    assert.equal(/<script\b/i.test(html), false);
+
+    // Todos os links href="./..." e src="./..." devem apontar para arquivos existentes no disco
+    const localRefs = [...html.matchAll(/(?:href|src)="(\.\/[^"]+)"/g)].map((m) => m[1]!);
+    assert.ok(localRefs.length > 0, "esperava links relativos para os pacotes");
+    for (const rel of localRefs) {
+      const target = resolve(evidenceDir, rel);
+      assert.ok(existsSync(target), `link quebrado no relatório HTML: ${rel}`);
+    }
+
+    const forbiddenPaths = new Set<string>([
+      process.cwd(),
+      process.cwd().replace(/\\/g, "/"),
+      tmpdir(),
+      tmpdir().replace(/\\/g, "/"),
+      homedir(),
+      homedir().replace(/\\/g, "/"),
+    ]);
+    for (const token of forbiddenPaths) {
+      assert.equal(html.includes(token), false, `caminho pessoal encontrado no HTML: ${token}`);
+    }
+
+    // Também valida o relatório sobre o pacote de falha controlada do Teste 10
+    const failReport = generateEvidenceReport({
+      evidenceDir: failEvidenceDir,
+      generatedAt: "2026-12-30T12:00:00.000Z",
+    });
+    assert.equal(failReport.summary.validBundles, 1);
+    assert.equal(failReport.summary.byStatus.failed, 1);
+    assert.match(failReport.html, /Falhou \(failed\)/);
+  });
+
+  it("12. R1-10: CLI generate-evidence-report.js roda isolado via EVIDENCE_OUTPUT_DIR sem tocar em test-results/ da raiz", () => {
+    const cliPath = resolve(process.cwd(), "dist", "scripts", "generate-evidence-report.js");
+    const rootReportPath = resolve(process.cwd(), "test-results", "evidence", "index.html");
+    const rootBefore = captureFileFingerprint(rootReportPath);
+
+    const cliEvidenceDir = join(tmpRoot, "evidence-cli");
+    execFileSync(
+      process.execPath,
+      [cliPath],
+      {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          EVIDENCE_OUTPUT_DIR: cliEvidenceDir,
+        },
+        stdio: "pipe",
+      },
+    );
+
+    const generatedPath = join(cliEvidenceDir, "index.html");
+    assert.ok(existsSync(generatedPath), "CLI deveria gerar index.html em EVIDENCE_OUTPUT_DIR");
+    const html = readFileSync(generatedPath, "utf8");
+    assert.match(html, /Nenhum pacote de evidência encontrado/);
+    assert.equal(/<script\b/i.test(html), false);
+    assert.equal(html.includes(cliEvidenceDir), false);
+    assert.equal(html.includes(tmpdir()), false);
+
+    // Garante que test-results/evidence/index.html da raiz não foi criado nem modificado
+    const rootAfter = captureFileFingerprint(rootReportPath);
+    assert.deepEqual(rootAfter, rootBefore);
   });
 });

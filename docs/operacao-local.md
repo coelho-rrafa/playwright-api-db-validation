@@ -29,13 +29,14 @@ Execute todos os comandos a partir da raiz do repositório. Os arquivos [start.t
 | `npm.cmd run typecheck` | `tsc --noEmit` (checagem estrita de tipos). |
 | `npm.cmd run build` | `tsc` (compila TypeScript para `dist/`). |
 | `npm.cmd start` | Compila e sobe API + tela em `http://127.0.0.1:3000`. |
-| `npm.cmd run test:unit` | Compila e roda os 28 testes unitários (`node:test`), incluindo o empacotador de evidências. |
+| `npm.cmd run test:unit` | Compila e roda os 36 testes unitários (`node:test`), incluindo o empacotador e o gerador de relatório de evidências. |
 | `npm.cmd run test:api` | Compila e roda os 22 testes de SQLite, API e integração (`node:test`). |
-| `npm.cmd test` | Compila e roda os 50 testes `node:test` (`unit` + `api`). |
+| `npm.cmd test` | Compila e roda os 58 testes `node:test` (`unit` + `api`). |
 | `npm.cmd run test:pw` | Compila e roda os 8 testes Playwright de API + SQLite (`--project=api`, sem navegador). |
 | `npm.cmd run test:e2e` | Compila e roda os 6 testes Playwright E2E (`--project=e2e`, Chromium headless). |
-| `npm.cmd run test:evidence` | Compila e roda os 5 testes integrados de evidência (`node:test`); **reexecuta Playwright (`api` + `e2e`) e um cenário controlado de falha E2E (exige Chromium)** com saída e `PLAYWRIGHT_HTML_REPORT` isolados em `os.tmpdir()`. |
-| `npm.cmd run test:all` | Compila e roda os 69 testes (50 `node:test` + 8 Playwright `api` + 6 Playwright `e2e` + 5 integrados de evidência). **Custa cerca de 2× nas partes Playwright/E2E** porque `test:evidence` reexecuta o Playwright. |
+| `npm.cmd run test:evidence` | Compila e roda os 7 testes integrados de evidência e relatório (`node:test`); **reexecuta Playwright (`api` + `e2e`) e um cenário controlado de falha E2E (exige Chromium)** com saída e `PLAYWRIGHT_HTML_REPORT` isolados em `os.tmpdir()`. |
+| `npm.cmd run test:all` | Compila e roda os 79 testes (58 `node:test` + 8 Playwright `api` + 6 Playwright `e2e` + 7 integrados de evidência). **Custa cerca de 2× nas partes Playwright/E2E** porque `test:evidence` reexecuta o Playwright. |
+| `npm.cmd run report:evidence` | Compila e gera o relatório HTML estático em `test-results/evidence/index.html` a partir dos pacotes já existentes em `test-results/evidence/`. |
 | `npm.cmd run manifest:sample` | Compila e gera `test-results/manifesto-exemplo.json`. |
 
 ## Subir API e tela localmente (`scripts/start.ts`)
@@ -55,6 +56,14 @@ Exemplo trocando a porta no PowerShell:
 $env:PORT = "3100"
 npm.cmd start
 ```
+
+## Gerar relatório HTML de evidências (`scripts/generate-evidence-report.ts`)
+
+```powershell
+npm.cmd run report:evidence
+```
+
+Lê os pacotes já gravados em `test-results/evidence/` (ou no diretório definido em `EVIDENCE_OUTPUT_DIR`) e gera um único arquivo HTML estático em `test-results/evidence/index.html` com links relativos `./<project>/<slug>/<arquivo>`, sem reexecutar testes e sem versionar artefatos brutos.
 
 ## Gerar manifesto de exemplo (`scripts/generate-sample-manifest.ts`)
 

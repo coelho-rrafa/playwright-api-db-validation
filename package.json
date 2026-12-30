@@ -18,6 +18,7 @@
     "test:e2e": "tsc && playwright test --project=e2e",
     "test:evidence": "tsc && node --test dist/tests/evidence/*.test.js",
     "test:all": "tsc && node --test dist/tests/unit/*.test.js dist/tests/api/*.test.js && playwright test && node --test dist/tests/evidence/*.test.js",
+    "report:evidence": "tsc && node dist/scripts/generate-evidence-report.js",
     "manifest:sample": "tsc && node dist/scripts/generate-sample-manifest.js"
   },
   "devDependencies": {
