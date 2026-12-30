@@ -2,7 +2,7 @@
   "name": "playwright-api-db-validation",
   "version": "0.1.0",
   "private": true,
-  "description": "Projeto sintético de validação de configuração, resolver, manifesto (Fatia 1) e futuras fatias de API/SQLite/Playwright.",
+  "description": "Projeto sintético de validação com resolver determinístico, API local, SQLite, tela mínima e testes Playwright (API e E2E).",
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
