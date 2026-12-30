@@ -1,0 +1,96 @@
+{
+  "_meta": {
+    "domain": "pedidos-com-desconto-sintetico",
+    "currency": "BRL",
+    "monetaryUnit": "cents",
+    "roundingPolicy": "Math.round",
+    "roundingPolicyStatus": "placeholder",
+    "note": "Todos os dados, faixas, limites e políticas marcados como placeholder são sintéticos e sem fonte de negócio aprovada."
+  },
+  "defaults": {
+    "paymentMethod": "pix",
+    "referenceDate": "2026-12-30",
+    "referenceDateStatus": "placeholder"
+  },
+  "allowedOverrides": ["quantity", "unitPriceCents"],
+  "allowedOverridesStatus": "placeholder",
+  "ranges": {
+    "quantity": {
+      "min": 1,
+      "max": 5,
+      "status": "placeholder"
+    },
+    "unitPriceCents": {
+      "min": 1000,
+      "max": 30000,
+      "status": "placeholder"
+    }
+  },
+  "customers": [
+    {
+      "id": "cust-padrao",
+      "name": "Cliente Sintético Padrão",
+      "tier": "standard"
+    },
+    {
+      "id": "cust-vip",
+      "name": "Cliente Sintético VIP",
+      "tier": "vip"
+    }
+  ],
+  "products": [
+    {
+      "id": "prod-camiseta",
+      "name": "Camiseta Sintética",
+      "basePriceCents": 5000
+    },
+    {
+      "id": "prod-tenis",
+      "name": "Tênis Sintético",
+      "basePriceCents": 20000
+    },
+    {
+      "id": "prod-meia",
+      "name": "Meia Sintética",
+      "basePriceCents": 2500
+    }
+  ],
+  "paymentMethods": [
+    {
+      "id": "pix",
+      "label": "PIX Sintético"
+    },
+    {
+      "id": "cartao",
+      "label": "Cartão Sintético"
+    },
+    {
+      "id": "boleto",
+      "label": "Boleto Sintético"
+    }
+  ],
+  "coupons": [
+    {
+      "code": "DESC10",
+      "percent": 10,
+      "capCents": 5000,
+      "minSubtotalCents": 5000,
+      "expiresAt": "2027-01-31"
+    },
+    {
+      "code": "DESC20TETO",
+      "percent": 20,
+      "capCents": 3000,
+      "minSubtotalCents": 10000,
+      "expiresAt": "2027-01-31"
+    },
+    {
+      "code": "EXPIRADO10",
+      "percent": 10,
+      "capCents": 2000,
+      "minSubtotalCents": 1000,
+      "expiresAt": "2026-01-01"
+    }
+  ],
+  "placeholders": ["observacaoPlaceholder"]
+}

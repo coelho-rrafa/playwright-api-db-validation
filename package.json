@@ -1,0 +1,17 @@
+{
+  "name": "playwright-api-db-validation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Projeto sintético de validação de configuração, resolver, manifesto (Fatia 1) e futuras fatias de API/SQLite/Playwright.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "tsc && node --test dist/tests/unit/*.test.js",
+    "manifest:sample": "tsc && node dist/scripts/generate-sample-manifest.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  }
+}
