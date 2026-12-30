@@ -133,13 +133,16 @@ test.describe("Fatia 3 — Playwright validando API e SQLite a partir do cenári
     catalog,
     app,
     api,
+    evidence,
   }) => {
     let resolverCode = "";
     try {
       resolveScenario(scenarios.abaixoDoMinimo, catalog);
     } catch (err) {
       expect(err).toBeInstanceOf(ResolverError);
-      resolverCode = (err as ResolverError).code;
+      const resolverErr = err as ResolverError;
+      resolverCode = resolverErr.code;
+      evidence.recordResolverRejection(scenarios.abaixoDoMinimo, resolverErr);
     }
     expect(resolverCode).toBe("COUPON_MIN_SUBTOTAL_NOT_MET");
 
@@ -162,6 +165,7 @@ test.describe("Fatia 3 — Playwright validando API e SQLite a partir do cenári
     catalog,
     app,
     api,
+    evidence,
   }) => {
     const cases = [
       {
@@ -182,7 +186,9 @@ test.describe("Fatia 3 — Playwright validando API e SQLite a partir do cenári
         resolveScenario(c.scenario, catalog);
       } catch (err) {
         expect(err).toBeInstanceOf(ResolverError);
-        resolverCode = (err as ResolverError).code;
+        const resolverErr = err as ResolverError;
+        resolverCode = resolverErr.code;
+        evidence.recordResolverRejection(c.scenario, resolverErr);
       }
       expect(resolverCode).toBe(c.expectedCode);
 
@@ -241,7 +247,11 @@ test.describe("Fatia 3 — Playwright validando API e SQLite a partir do cenári
   test("7. fronteira API sem cenário: recusa campos proibidos (400) e mantém SQLite vazio", async ({
     app,
     api,
+    evidence,
   }) => {
+    evidence.setNotApplicableReason(
+      "Teste de fronteira HTTP sem ScenarioDeclaration (rejeicao de campos proibidos).",
+    );
     const forbiddenExtras = [
       { variant: "cupom_valido" },
       { seed: 123 },
@@ -268,8 +278,10 @@ test.describe("Fatia 3 — Playwright validando API e SQLite a partir do cenári
     catalog,
     app,
     api,
+    attachManifest,
   }) => {
     const manifest = resolveScenario(scenarios.semCupom, catalog);
+    await attachManifest(manifest);
     const createRes = await api.post("/orders", {
       data: manifestToCreateOrderRequest(manifest),
     });

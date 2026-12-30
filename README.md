@@ -51,8 +51,11 @@ npm.cmd install
 # 2. Instalar somente o Chromium (necessário apenas para os testes E2E)
 npx.cmd playwright install chromium
 
-# 3. Rodar a suíte completa (58 testes)
+# 3. Rodar a suíte completa (67 testes)
 npm.cmd run test:all
+
+# (Opcional) Validar apenas os pacotes de evidência gerados (4 testes integrados)
+npm.cmd run test:evidence
 
 # 4. (Opcional) Subir API e tela em http://127.0.0.1:3000
 npm.cmd start
@@ -71,18 +74,19 @@ playwright-api-db-validation/
 │   ├── api/                         # API HTTP local (6 rotas: /, /catalog, /health, /orders, /orders/:id e POST /orders)
 │   └── web/index.html               # Tela mínima HTML/CSS/JS vanilla
 ├── scripts/                         # Subida local (start.ts) e manifesto de exemplo
-├── tests/                           # unit (22), api (22), playwright (8) e e2e (6)
+├── tests/                           # unit (27), api (22), playwright (8), e2e (6) e evidence (4)
 ├── docs/                            # Documentação completa e registros históricos por fatia
 ├── playwright.config.ts             # Projetos separados: api e e2e
-└── test-results/                    # Artefatos locais e relatórios (gitignored)
+└── test-results/                    # Artefatos locais, pacotes de evidência (evidence/) e relatórios (gitignored)
 ```
 
-## O que os 58 testes provam
+## O que os 67 testes provam
 
-- **22 unitários (`tests/unit/`):** catálogo, sobrescritas, 5 variantes, determinismo por `seed`, datas impossíveis de calendário e limites exatos.
+- **27 unitários (`tests/unit/`):** catálogo, sobrescritas, 5 variantes, determinismo por `seed`, datas impossíveis de calendário, limites exatos e empacotador/sanitizador de evidências (5).
 - **22 API e banco (`tests/api/`):** `CHECK`, `FOREIGN KEY`, rollback, contratos e erros (`400`/`404`/`422`), `GET /orders/%`, tipos inválidos e integração resolver → API → banco.
-- **8 Playwright `api` (`tests/playwright/`):** `APIRequestContext` com contrato/tipos estritos (`null` real) e `SELECT` direto no SQLite.
-- **6 Playwright `e2e` (`tests/e2e/`):** Chromium headless validando UI, API e `SELECT` direto no SQLite para as 5 variantes + botão **Limpar**.
+- **8 Playwright `api` (`tests/playwright/`):** `APIRequestContext` com contrato/tipos estritos (`null` real), `SELECT` direto no SQLite e pacote de evidência por cenário em `test-results/evidence/api/`.
+- **6 Playwright `e2e` (`tests/e2e/`):** Chromium headless validando UI, API e `SELECT` direto no SQLite para as 5 variantes + botão **Limpar**, com pacote de evidência e screenshots (`ui-final.png` inclusive no sucesso) em `test-results/evidence/e2e/`.
+- **4 integrados de evidência (`tests/evidence/`):** validação autocontida dos pacotes gerados em sucesso e erro (`api` e `e2e`), executada via `npm.cmd run test:evidence` e dentro de `test:all`.
 
 Detalhamento por arquivo, fixtures e configuração em [docs/playwright-e-testes.md](./docs/playwright-e-testes.md).
 
@@ -103,7 +107,7 @@ Lista completa de limites e lições de uso de IA em [docs/limites-e-licoes-ia.m
 4. [docs/api.md](./docs/api.md) — contrato HTTP das 6 rotas, payloads e tabela de status/códigos de erro.
 5. [docs/sqlite.md](./docs/sqlite.md) — schema de `orders` e `order_items`, constraints, transação e `SELECT` direto.
 6. [docs/tela.md](./docs/tela.md) — tela vanilla, `GET /catalog`, `data-ready`, `data-testid` e isolamento.
-7. [docs/playwright-e-testes.md](./docs/playwright-e-testes.md) — organização dos 58 testes, projetos `api`/`e2e`, fixtures e artefatos.
+7. [docs/playwright-e-testes.md](./docs/playwright-e-testes.md) — organização dos 67 testes, projetos `api`/`e2e`, fixtures e pacote de evidência por cenário.
 8. [docs/decisoes.md](./docs/decisoes.md) — registro curto das decisões técnicas por fatia.
 9. [docs/limites-e-licoes-ia.md](./docs/limites-e-licoes-ia.md) — limites honestos do escopo sintético e lições práticas de uso de IA.
 

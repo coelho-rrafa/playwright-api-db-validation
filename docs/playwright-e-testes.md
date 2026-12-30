@@ -1,21 +1,23 @@
 # Playwright e organização dos testes
 
-Este documento descreve como os 58 testes estão distribuídos, como os projetos Playwright (`api` e `e2e`) são configurados, como o isolamento funciona e como os specs validam contrato, tipos estritos e SQLite direto.
+Este documento descreve como os 67 testes estão distribuídos, como os projetos Playwright (`api` e `e2e`) são configurados, como o isolamento funciona, como os specs validam contrato, tipos estritos e SQLite direto e como o pacote de evidência por cenário (Fatia E1) é gerado.
 
-## Distribuição dos 58 testes
+## Distribuição dos 67 testes
 
 | Camada / runner | Arquivo | Qtd | O que cobre |
 | --- | --- | --- | --- |
 | Unitário (`node:test`) | [config-declaration.test.ts](../tests/unit/config-declaration.test.ts) | 7 | Catálogo, referências inexistentes, pagamento padrão e sobrescritas permitidas/proibidas (testes 1–7). |
 | Unitário (`node:test`) | [variants-discount.test.ts](../tests/unit/variants-discount.test.ts) | 8 | 5 variantes, variante desconhecida, datas impossíveis de calendário (`M1`) e limites exatos (`M6`: `subtotal == minSubtotalCents`, `expiresAt == referenceDate`, `rawDiscount == capCents`). |
 | Unitário (`node:test`) | [seed-manifest.test.ts](../tests/unit/seed-manifest.test.ts) | 7 | Determinismo por `seed`, variação entre seeds, faixas, campos do manifesto, troca de cliente/cupom e placeholders explícitos (testes 14–20). |
+| Unitário (`node:test`) | [evidence-packager.test.ts](../tests/unit/evidence-packager.test.ts) | 5 | Empacotador de evidência (Fatia E1): slug seguro/anti-colisão, allowlist de headers e proteção contra caminhos pessoais, sucesso, erro com múltiplos subcasos e `not_applicable`/falha. |
 | Banco (`node:test`) | [db.test.ts](../tests/api/db.test.ts) | 5 | Persistência com/sem cupom (`NULL`), constraints `CHECK`, `FOREIGN KEY` (item órfão), rollback transacional e ordenação determinística (testes 1–5). |
 | API (`node:test`) | [api.test.ts](../tests/api/api.test.ts) | 12 | `GET /health`, `POST /orders` nas 5 variantes, referências inexistentes, rejeição de campos de cenário/totais, `GET /orders/:id`, `GET /orders`, `GET /orders/%` (`A1` → `400 INVALID_ORDER_ID`) e tipos inválidos (`M6`). |
 | Integração (`node:test`) | [integration-resolver-api-db.test.ts](../tests/api/integration-resolver-api-db.test.ts) | 5 | Fluxo resolver → API → SQLite para as 5 variantes (testes 16–20). |
 | Playwright `api` | [orders-api-db.spec.ts](../tests/playwright/orders-api-db.spec.ts) | 8 | 5 variantes via `APIRequestContext`, determinismo com `seed` fixa, rejeição de campos proibidos e listagem/consulta inexistente. |
 | Playwright `e2e` | [orders-ui.spec.ts](../tests/e2e/orders-ui.spec.ts) | 6 | 5 variantes pela tela em Chromium headless (UI + API + SQLite) + ação **Limpar** e isolamento visual. |
+| Evidência integrado (`node:test`) | [evidence-integration.test.ts](../tests/evidence/evidence-integration.test.ts) | 4 | Validação autocontida dos pacotes gerados pelo Playwright (`api` e `e2e`) em sucesso e erro via diretório temporário isolado (`EVIDENCE_OUTPUT_DIR`). |
 
-Subtotais: `22` unitários + `22` API/banco (`44` via `node:test`) + `8` Playwright `api` + `6` Playwright `e2e` = **58 testes**.
+Subtotais: `27` unitários + `22` API/banco (`49` via `node:test`) + `8` Playwright `api` + `6` Playwright `e2e` + `4` integrados de evidência (`node:test`) = **67 testes**.
 
 ## Configuração do Playwright (`playwright.config.ts`)
 
@@ -37,8 +39,16 @@ O arquivo [playwright.config.ts](../playwright.config.ts) separa dois projetos c
 
 - `catalog`: carrega `config/catalog.json` a partir de `process.cwd()`.
 - `app`: cria diretório temporário único em `os.tmpdir()` (`pw-api-db-*`), abre `orders.sqlite` via `openDatabase`, instancia `createApiServer` com `clock` fixo (`2026-12-30T12:00:00.000Z`) e sobe em `127.0.0.1:0` (porta efêmera). No `finally`, fecha servidor, fecha banco e remove o diretório temporário.
-- `api`: cria `APIRequestContext` apontando para `app.baseUrl` com `accept: "application/json"` e descarta ao final.
-- `attachManifest`: anexa `manifesto.json` no relatório do Playwright (`testInfo.attach`).
+- `api`: cria `APIRequestContext` apontando para `app.baseUrl` com `accept: "application/json"`, envolve o contexto em um proxy fino que registra automaticamente cada troca HTTP (`source: "api_fixture"`) em `evidence` e descarta o contexto ao final (sem abrir navegador).
+- `evidence`: fixture automática (`auto: true`, implementada em [evidence.ts](../tests/playwright/evidence.ts)) que depende de `app`, coleta manifesto, trocas HTTP e `SELECT` direto no SQLite antes de `app` fechar o banco e anexa todos os arquivos do pacote ao relatório HTML via `testInfo.attach`.
+- `attachManifest`: registra o `ResolvedManifest` no coletor `evidence` (gerando `manifest.json` no pacote e anexando-o no relatório).
+
+### Playwright E2E ([tests/e2e/fixtures.ts](../tests/e2e/fixtures.ts))
+
+Estende o `test` base exclusivamente para o projeto `e2e` (mantendo o projeto `api` 100% sem navegador):
+
+- `_e2eEvidenceBridge`: fixture automática (`auto: true`) que observa `page.on("response", ...)` filtrando apenas `/orders` e `/orders/*` (`source: "browser_ui"`), aguarda as leituras pendentes no teardown e captura `ui-final.png` (`fullPage: true`) tanto no sucesso quanto na falha.
+- `captureUiScreenshot(label)`: captura screenshots intermediárias nomeadas (`ui-<label>.png`) para testes com mais de um subcaso na mesma página (ex.: Teste 5 E2E).
 
 Os cenários declarados usados tanto em `tests/playwright/` quanto em `tests/e2e/` ficam centralizados em [scenarios.ts](../tests/playwright/scenarios.ts).
 
@@ -58,10 +68,47 @@ Os helpers em [helpers.ts](../tests/playwright/helpers.ts) garantem que os teste
 
 Nos specs E2E ([orders-ui.spec.ts](../tests/e2e/orders-ui.spec.ts)), cada cenário positivo valida as 3 camadas juntas: painel visual da tela, respostas de `POST /orders` + `GET /orders/:id` e `SELECT` direto no SQLite.
 
+## Pacote de evidência por cenário (Fatia E1)
+
+Todo teste Playwright (`api` e `e2e`) gera um pacote de evidência autocontido **tanto no sucesso quanto na falha** (independentemente de `screenshot: "only-on-failure"` ou `trace: "retain-on-failure"` no `playwright.config.ts`).
+
+### Onde fica e integração com CI
+
+- **Pasta local (fora do Git):** `test-results/evidence/<project>/<slug>/`, coberta por `test-results/` em `.gitignore` e pronta para publicação como artefato único de CI.
+- **Relatório HTML do Playwright:** no teardown, todos os arquivos do pacote também são anexados ao teste via `testInfo.attach(...)`.
+- **Execução isolada nos testes integrados:** `tests/evidence/evidence-integration.test.ts` define `EVIDENCE_OUTPUT_DIR` para um diretório temporário em `os.tmpdir()`, evitando sobrescrever os artefatos da execução principal.
+
+### Contrato dos 4 arquivos JSON + screenshots
+
+| Arquivo | O que contém | Regras |
+| --- | --- | --- |
+| `evidence.json` | Índice e amarração: `schemaVersion`, `project` (`api` \| `e2e`), `specFile` (relativo com `/`), `testTitle`, `slug`, `status`, `durationMs`, `scenarios[]`, `manifestStatus`, `httpExchangeCount`, `dbCounts`, `provesNoPersistence` e `files[]`. | Sempre presente. |
+| `manifest.json` | Envelope explícito de resolução: `status: "resolved"` (`manifests[]`), `status: "rejected_by_resolver"` (`entries[]` com `scenario` e `{ code, message }`) ou `status: "not_applicable"` (com `reason`). | Sempre presente, mesmo sem `ScenarioDeclaration`. Múltiplos subcasos acumulam em `entries[]` sem sobrescrita. |
+| `http-exchanges.json` | Lista sequencial (`sequence: 1..N`) com `source` (`api_fixture` \| `browser_ui`), `request` (`method`, `path`, `headers`, `body`) e `response` (`status`, `headers`, `body`). | Sempre presente. No projeto `e2e`, captura **apenas** `/orders` e `/orders/*` (ignora `/` e `/catalog`). |
+| `db-verification.json` | `SELECT COUNT(*)` e `SELECT` direto em `orders` e `order_items` executados antes do teardown: `counts`, `provesNoPersistence`, `orders[]` (preservando `null` real) e `orderItems[]` (com `order_id`). | Sempre presente. Nunca grava `dbPath`. |
+| `ui-final.png` (+ `ui-<etapa>.png`) | Capturas `fullPage: true` da página, inclusive quando o teste passa. | Somente no projeto `e2e`. Projeto `api` nunca abre navegador nem gera `.png`. |
+
+### Prova de ausência de gravação em cenários de erro
+
+Nos cenários negativos (`abaixo_do_minimo`, `cupom_invalido` e fronteira de campos proibidos `400 UNKNOWN_FIELD`):
+
+- `manifest.json` registra `status: "rejected_by_resolver"` com cada erro do resolver (no Teste 5, acumula `COUPON_NOT_FOUND` e `COUPON_EXPIRED` em `entries[]`) ou `status: "not_applicable"` com `reason` nos testes sem `ScenarioDeclaration`.
+- `http-exchanges.json` registra cada requisição e sua resposta real de erro (`422`, `404` ou `400`) no formato `{ error: { code, message } }`.
+- `db-verification.json` comprova diretamente no SQLite: `counts: { orders: 0, orderItems: 0 }`, `provesNoPersistence: true`, `orders: []` e `orderItems: []`.
+- No E2E, `ui-final.png` registra o painel de erro visível; no Teste 5 (`cupom_invalido`), também são gravadas `ui-01-cupom-inexistente.png` e `ui-02-cupom-expirado.png`.
+
+### Higiene e privacidade
+
+- **Apenas dados sintéticos:** nenhum dado real, segredo ou token entra nos pacotes.
+- **Allowlist de headers:** `http-exchanges.json` mantém apenas `accept` e `content-type`. Headers sensíveis (ex.: `authorization`, `cookie`, `set-cookie`, `x-api-key`) e seus valores são descartados.
+- **Sem caminhos pessoais:** `os.tmpdir()`, `os.homedir()`, `process.cwd()` e `app.dbPath` nunca são serializados; `specFile` é relativo à raiz com `/` e `request.path` contém apenas caminho + query (sem host ou porta efêmera).
+- **Slug seguro:** derivado de `testInfo.title` (evitando colisão quando dois testes reutilizam o mesmo `scenario.name`), normalizado para ASCII `[a-z0-9-]`, compatível com Windows e Linux, truncado em até 64 caracteres com sufixo hash SHA-256 curto quando necessário.
+
 ## Artefatos em `test-results/`
 
-- `test-results/playwright-artifacts/`: screenshots e traces gerados em caso de falha no projeto `e2e`.
-- `test-results/playwright-report/`: relatório HTML gerado pelo Playwright (com os `manifesto.json` anexados).
+- `test-results/evidence/`: pacotes de evidência por cenário (`api/` e `e2e/`), gerados tanto no sucesso quanto na falha.
+- `test-results/playwright-artifacts/`: screenshots e traces automáticos de falha do Playwright no projeto `e2e`.
+- `test-results/playwright-report/`: relatório HTML gerado pelo Playwright (com os arquivos do pacote de evidência anexados).
 - O diretório `test-results/` inteiro está listado em `.gitignore` e não é versionado.
 
 ## Referências relacionadas

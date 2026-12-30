@@ -1,5 +1,5 @@
 import type { Page, Response } from "@playwright/test";
-import { expect, test } from "../playwright/fixtures.js";
+import { expect, test } from "./fixtures.js";
 import {
   assertErrorContract,
   assertOrderContract,
@@ -242,13 +242,16 @@ test.describe("Fatia 4 — Playwright E2E (UI + API + SQLite)", () => {
     catalog,
     app,
     page,
+    evidence,
   }) => {
     let resolverCode = "";
     try {
       resolveScenario(scenarios.abaixoDoMinimo, catalog);
     } catch (err) {
       expect(err).toBeInstanceOf(ResolverError);
-      resolverCode = (err as ResolverError).code;
+      const resolverErr = err as ResolverError;
+      resolverCode = resolverErr.code;
+      evidence.recordResolverRejection(scenarios.abaixoDoMinimo, resolverErr);
     }
     expect(resolverCode).toBe("COUPON_MIN_SUBTOTAL_NOT_MET");
 
@@ -277,17 +280,21 @@ test.describe("Fatia 4 — Playwright E2E (UI + API + SQLite)", () => {
     catalog,
     app,
     page,
+    evidence,
+    captureUiScreenshot,
   }) => {
     const cases = [
       {
         scenario: scenarios.cupomInexistente,
         expectedStatus: 404,
         expectedCode: "COUPON_NOT_FOUND",
+        screenshotLabel: "01-cupom-inexistente",
       },
       {
         scenario: scenarios.cupomExpirado,
         expectedStatus: 422,
         expectedCode: "COUPON_EXPIRED",
+        screenshotLabel: "02-cupom-expirado",
       },
     ];
 
@@ -297,7 +304,9 @@ test.describe("Fatia 4 — Playwright E2E (UI + API + SQLite)", () => {
         resolveScenario(c.scenario, catalog);
       } catch (err) {
         expect(err).toBeInstanceOf(ResolverError);
-        resolverCode = (err as ResolverError).code;
+        const resolverErr = err as ResolverError;
+        resolverCode = resolverErr.code;
+        evidence.recordResolverRejection(c.scenario, resolverErr);
       }
       expect(resolverCode).toBe(c.expectedCode);
 
@@ -318,6 +327,8 @@ test.describe("Fatia 4 — Playwright E2E (UI + API + SQLite)", () => {
       await expect(page.getByTestId("order-error")).toBeVisible();
       await expect(page.getByTestId("error-code")).toHaveText(c.expectedCode);
       await expect(page.getByTestId("error-message")).not.toBeEmpty();
+
+      await captureUiScreenshot(c.screenshotLabel);
     }
 
     expect(countDirectSqlite(app.db)).toEqual({ orders: 0, orderItems: 0 });
@@ -327,7 +338,11 @@ test.describe("Fatia 4 — Playwright E2E (UI + API + SQLite)", () => {
     catalog,
     app,
     page,
+    evidence,
   }) => {
+    evidence.setNotApplicableReason(
+      "Teste de reset e isolamento visual da UI sem ScenarioDeclaration.",
+    );
     await openOrderForm(page, app.baseUrl);
     await fillOrderForm(page, {
       customerId: "cust-vip",
