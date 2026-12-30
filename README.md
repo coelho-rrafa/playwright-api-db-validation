@@ -111,6 +111,7 @@ playwright-api-db-validation/
 - **Dados 100% sintéticos:** não representa sistema real, empresa nem regra fiscal/financeira de produção.
 - **Placeholders declarados:** faixas (`quantity`, `unitPriceCents`), `allowedOverrides`, `referenceDate` padrão e `observacaoPlaceholder` são valores sintéticos explícitos sem fonte de negócio externa.
 - **Arredondamento (`Math.round`):** documentado como placeholder no catálogo, no manifesto e na resposta da API.
+- **Centavos inteiros (escolha do projeto):** usei centavos inteiros neste projeto sintético em JavaScript/SQLite para evitar erro de ponto flutuante, manter soma e total exatos, permitir `CHECK` simples no banco e deixar arredondamento só no cálculo percentual do cupom. Sistemas reais também usam decimal fixo em banco/backend (`DECIMAL`, `BigDecimal`, `decimal`), e num projeto real a massa e a validação devem seguir o padrão monetário oficial da casa.
 - **`unitPriceCents` opcional na entrada (`POST /orders` e tela):** aceito apenas para espelhar `overrides`/randomização das Fatias 1–3; em produção, preço unitário deveria vir exclusivamente do servidor.
 - **Vocabulário de erro compartilhado:** como a API reaproveita `ResolverError`, alguns códigos de erro de entrada ainda carregam termos de cenário/override (`INVALID_SCENARIO`, `OVERRIDE_OUT_OF_RANGE`, `OVERRIDE_INVALID_VALUE`).
 - **Robustez local:** não há limite de tamanho para o corpo JSON nem limite máximo de itens por pedido; não foi endurecido para tráfego externo.

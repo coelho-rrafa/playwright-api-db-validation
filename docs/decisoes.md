@@ -15,3 +15,7 @@ TypeScript, Node, SQLite local e Playwright. Sem framework pesado na primeira fa
 ## 2026-12-30 — Fatia 1 sem API
 
 A primeira fatia prova configuração, declaração de cenário, resolver, seed e manifesto com testes unitários. API e banco entram na Fatia 2.
+
+## 2026-12-30 — Valores monetários em centavos inteiros
+
+Usei centavos inteiros neste projeto sintético em JavaScript/SQLite para evitar erro de ponto flutuante, manter soma e total exatos, permitir constraints `CHECK` simples no banco e deixar o arredondamento apenas na regra percentual do cupom. Em sistemas reais também se usa decimal fixo em banco/backend (`DECIMAL`, `BigDecimal`, `decimal`), então a massa e a validação devem seguir o padrão monetário oficial de cada projeto.
