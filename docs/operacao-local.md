@@ -63,7 +63,7 @@ npm.cmd start
 npm.cmd run report:evidence
 ```
 
-Lê os pacotes já gravados em `test-results/evidence/` (ou no diretório definido em `EVIDENCE_OUTPUT_DIR`) e gera um único arquivo HTML estático em `test-results/evidence/index.html` com links relativos `./<project>/<slug>/<arquivo>`, sem reexecutar testes e sem versionar artefatos brutos.
+Lê os pacotes já gravados em `test-results/evidence/` (ou no diretório definido em `EVIDENCE_OUTPUT_DIR`) e gera um único arquivo HTML estático em `test-results/evidence/index.html` com links relativos `./<project>/<slug>/<arquivo>`, sem reexecutar testes e sem versionar artefatos brutos. Pacotes locais antigos ou de testes renomeados continuam aparecendo até limpeza manual de `test-results/evidence/` (no CI o diretório começa limpo).
 
 ## Gerar manifesto de exemplo (`scripts/generate-sample-manifest.ts`)
 
@@ -82,6 +82,7 @@ O arquivo [.gitignore](../.gitignore) ignora: `node_modules/`, `dist/`, `test-re
 - **`ExperimentalWarning` do `node:sqlite`:** ao rodar testes, `start` ou scripts que abrem o SQLite nativo do Node `22.13+`, o runtime exibe aviso de recurso experimental no console. Isso é esperado neste projeto.
 - **Execução de `test:e2e`, `test:evidence` ou `test:all` sem Chromium:** falha indicando navegador ausente até que `npx.cmd playwright install chromium` seja executado.
 - **Execução dupla de Playwright em `test:all`:** por incluir `test:evidence`, `test:all` executa as camadas Playwright/E2E duas vezes (~2× de custo nessas camadas).
+- **Pacotes antigos locais em `test-results/evidence/`:** `evidence.ts` limpa apenas a pasta do próprio teste ao rodar; se quiser um relatório local sem sobras de testes renomeados ou removidos, apague `test-results/evidence/` antes de rodar a suíte e `report:evidence`.
 - **Execução fora da raiz:** pode falhar ao abrir `config/catalog.json` ou `src/web/index.html` por depender de `process.cwd()`.
 
 ## Referências relacionadas

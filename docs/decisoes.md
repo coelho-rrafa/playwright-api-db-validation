@@ -78,7 +78,7 @@ Na correção das Fatias E1–E4, `provesNoPersistence` passou a ser `true` some
 
 ## 2026-12-30 — CI com artefatos em sucesso e falha
 
-`.github/workflows/ci.yml` executa `npm ci`, `npm run typecheck` e `npm run test:all` (69 testes) em `push` e `pull_request` para `main`, com `permissions: { contents: read }`. Os artefatos de `test-results/evidence/` e `test-results/playwright-report/` são publicados com `if: ${{ !cancelled() }}` e `if-no-files-found: warn`, garantindo coleta tanto em sucesso quanto em falha.
+`.github/workflows/ci.yml` executa `npm ci`, `npm run typecheck`, `npm run test:all` (79 testes) e `npm run report:evidence` (`if: ${{ !cancelled() }}`) em `push` e `pull_request` para `main`, com `permissions: { contents: read }`. Os 2 artefatos (`test-results/evidence/` contendo `index.html` e `test-results/playwright-report/`) são publicados com `if: ${{ !cancelled() }}` e `if-no-files-found: warn`, garantindo coleta tanto em sucesso quanto em falha.
 
 ## 2026-12-30 — Retenção de 14 dias nos artefatos de CI
 
@@ -86,4 +86,12 @@ Os dois artefatos publicados pelo workflow (`evidence-run-...` e `playwright-rep
 
 ## 2026-12-30 — Actions em runtime Node 24 mantendo o projeto em Node 22
 
-O workflow usa `actions/checkout@v7`, `actions/setup-node@v7`, `actions/cache@v6` e `actions/upload-artifact@v7` (compatíveis com o runtime Node 24 do GitHub Actions), enquanto `setup-node` (`node-version: "22"`) e `package.json` (`engines.node: ">=22.13.0"`) mantêm a execução do projeto e dos 69 testes em Node.js `22`. As actions seguem referenciadas por tag major, sem pin por SHA (limite registrado em [limites-e-licoes-ia.md](./limites-e-licoes-ia.md)).
+O workflow usa `actions/checkout@v7`, `actions/setup-node@v7`, `actions/cache@v6` e `actions/upload-artifact@v7` (compatíveis com o runtime Node 24 do GitHub Actions), enquanto `setup-node` (`node-version: "22"`) e `package.json` (`engines.node: ">=22.13.0"`) mantêm a execução do projeto e dos 79 testes em Node.js `22`. As actions seguem referenciadas por tag major, sem pin por SHA (limite registrado em [limites-e-licoes-ia.md](./limites-e-licoes-ia.md)).
+
+## 2026-12-30 — Relatório HTML estático dentro do artefato `evidence`
+
+Na Fatia R1, optei por um único arquivo HTML estático (`test-results/evidence/index.html`, CSS inline, zero dependências, zero CDN e zero `<script>`) gravado na raiz do próprio artefato `evidence`, com links relativos `./<project>/<slug>/<arquivo>`. Assim o relatório abre direto de um único `.zip`, sem criar um 3º artefato separado nem duplicar PNGs e JSONs no CI.
+
+## 2026-12-30 — Geração do relatório no CI em falha e defesa em profundidade
+
+O step `npm run report:evidence` roda com `if: ${{ !cancelled() }}` antes do upload de `evidence`, para consolidar inclusive runs vermelhos. Como defesa em profundidade, o gerador reaplica a allowlist de headers (`accept`, `content-type`), mascara chaves sensíveis/`Bearer ` como `[REDACTED]`, remove caminhos pessoais, valida assinatura PNG e nomes seguros (sem path traversal) e escapa HTML em todo texto vindo dos JSONs.

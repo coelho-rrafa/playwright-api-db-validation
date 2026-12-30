@@ -28,8 +28,8 @@ Este documento registra o que este projeto **não** representa ou suporta e as l
 - Sem build/bundling de frontend, responsividade avançada ou testes em múltiplos navegadores (apenas Chromium headless).
 - Workflow `.github/workflows/ci.yml` referencia actions por tag major (`@v6`/`@v7`), sem pin por commit SHA completo.
 - `npm run test:all` executa as camadas Playwright/E2E duas vezes (~2× de custo nessas camadas) porque `test:evidence` reexecuta o Playwright em diretório isolado.
-- `test-results/evidence/` limpa apenas a pasta do próprio teste ao iniciar; não há limpeza global automática local para pastas de testes renomeados ou removidos.
-- A verificação automatizada de higiene (allowlist de headers e ausência de caminhos pessoais) cobre os 4 arquivos JSON do pacote, sem varredura automática de conteúdo interno de PNGs ou traces `.zip`.
+- `test-results/evidence/` limpa apenas a pasta do próprio teste ao iniciar; não há limpeza global automática local para pastas de testes renomeados ou removidos. Por isso, **pacotes antigos locais podem aparecer no relatório `test-results/evidence/index.html`** até limpeza manual do diretório (no CI o diretório sempre começa limpo).
+- A verificação automatizada de higiene (allowlist de headers e ausência de caminhos pessoais) cobre os 4 arquivos JSON do pacote e o HTML gerado (que também escapa HTML, redige segredos/`Bearer ` e valida assinatura PNG), sem varredura automática de conteúdo visual interno de PNGs ou de traces `.zip`.
 
 ## Lições práticas de uso de IA neste projeto
 
@@ -56,5 +56,5 @@ Como observação de condução das sessões — **sem evidência direta registr
 - [arquitetura.md](./arquitetura.md) — visão geral e fronteiras.
 - [decisoes.md](./decisoes.md) — registro das decisões técnicas.
 - [fluxo-de-massa-e-resolver.md](./fluxo-de-massa-e-resolver.md) — regras e placeholders do resolver.
-- [playwright-e-testes.md](./playwright-e-testes.md) — cobertura atual dos 69 testes.
+- [playwright-e-testes.md](./playwright-e-testes.md) — cobertura atual dos 79 testes.
 - [operacao-local.md](./operacao-local.md) — pré-requisitos e avisos de execução.

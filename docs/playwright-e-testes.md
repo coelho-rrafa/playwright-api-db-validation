@@ -1,8 +1,8 @@
 # Playwright e organização dos testes
 
-Este documento descreve como os 69 testes estão distribuídos, como os projetos Playwright (`api` e `e2e`) são configurados, como o isolamento funciona, como os specs validam contrato, tipos estritos e SQLite direto, como o pacote de evidência por cenário (Fatia E1) é gerado e como o CI executa a suíte.
+Este documento descreve como os 79 testes estão distribuídos, como os projetos Playwright (`api` e `e2e`) são configurados, como o isolamento funciona, como os specs validam contrato, tipos estritos e SQLite direto, como o pacote e o relatório HTML de evidências são gerados e como o CI executa a suíte.
 
-## Distribuição dos 69 testes
+## Distribuição dos 79 testes
 
 | Camada / runner | Arquivo | Qtd | O que cobre |
 | --- | --- | --- | --- |
@@ -10,14 +10,15 @@ Este documento descreve como os 69 testes estão distribuídos, como os projetos
 | Unitário (`node:test`) | [variants-discount.test.ts](../tests/unit/variants-discount.test.ts) | 8 | 5 variantes, variante desconhecida, datas impossíveis de calendário (`M1`) e limites exatos (`M6`: `subtotal == minSubtotalCents`, `expiresAt == referenceDate`, `rawDiscount == capCents`). |
 | Unitário (`node:test`) | [seed-manifest.test.ts](../tests/unit/seed-manifest.test.ts) | 7 | Determinismo por `seed`, variação entre seeds, faixas, campos do manifesto, troca de cliente/cupom e placeholders explícitos (testes 14–20). |
 | Unitário (`node:test`) | [evidence-packager.test.ts](../tests/unit/evidence-packager.test.ts) | 6 | Empacotador de evidência (Fatias E1/E4): slug seguro/anti-colisão, allowlist de headers e proteção contra caminhos pessoais, sucesso, erro com múltiplos subcasos, `not_applicable`/falha e regra estrita de `provesNoPersistence` (`M3`). |
+| Unitário (`node:test`) | [evidence-report.test.ts](../tests/unit/evidence-report.test.ts) | 8 | Gerador HTML estático de relatório (Fatia R1a): sucesso `api`/`e2e`, cenário negativo com `provesNoPersistence: true`, falha real com `not_queried`/`null`, diretório ausente/vazio, pacote incompleto/JSON inválido, screenshot ausente/PNG inválido/path traversal, defesa em profundidade e escape HTML. |
 | Banco (`node:test`) | [db.test.ts](../tests/api/db.test.ts) | 5 | Persistência com/sem cupom (`NULL`), constraints `CHECK`, `FOREIGN KEY` (item órfão), rollback transacional e ordenação determinística (testes 1–5). |
 | API (`node:test`) | [api.test.ts](../tests/api/api.test.ts) | 12 | `GET /health`, `POST /orders` nas 5 variantes, referências inexistentes, rejeição de campos de cenário/totais, `GET /orders/:id`, `GET /orders`, `GET /orders/%` (`A1` → `400 INVALID_ORDER_ID`) e tipos inválidos (`M6`). |
 | Integração (`node:test`) | [integration-resolver-api-db.test.ts](../tests/api/integration-resolver-api-db.test.ts) | 5 | Fluxo resolver → API → SQLite para as 5 variantes (testes 16–20). |
 | Playwright `api` | [orders-api-db.spec.ts](../tests/playwright/orders-api-db.spec.ts) | 8 | 5 variantes via `APIRequestContext`, determinismo com `seed` fixa, rejeição de campos proibidos e listagem/consulta inexistente. |
 | Playwright `e2e` | [orders-ui.spec.ts](../tests/e2e/orders-ui.spec.ts) | 6 | 5 variantes pela tela em Chromium headless (UI + API + SQLite) + ação **Limpar** e isolamento visual. |
-| Evidência integrado (`node:test`) | [evidence-integration.test.ts](../tests/evidence/evidence-integration.test.ts) | 5 | **Reexecuta Playwright (`api` + `e2e`, exigindo Chromium)** + cenário controlado de falha E2E ([controlled-failure.spec.ts](../tests/evidence/controlled-failure.spec.ts)) com saída isolada em `os.tmpdir()`. |
+| Evidência integrado (`node:test`) | [evidence-integration.test.ts](../tests/evidence/evidence-integration.test.ts) | 7 | **Reexecuta Playwright (`api` + `e2e`, exigindo Chromium)** + cenário controlado de falha E2E ([controlled-failure.spec.ts](../tests/evidence/controlled-failure.spec.ts)) + geração e CLI do relatório HTML sobre pacotes reais em `os.tmpdir()`. |
 
-Subtotais: `28` unitários + `22` API/banco (`50` via `node:test`) + `8` Playwright `api` + `6` Playwright `e2e` + `5` integrados de evidência (`node:test`) = **69 testes**.
+Subtotais: `36` unitários + `22` API/banco (`58` via `node:test`) + `8` Playwright `api` + `6` Playwright `e2e` + `7` integrados de evidência (`node:test`) = **79 testes**.
 
 > **Custo de execução:** `npm run test:evidence` reexecuta toda a suíte Playwright (`api` + `e2e`, exigindo Chromium) mais uma execução controlada de falha E2E. Por isso, `npm run test:all` custa aproximadamente **2×** nas camadas Playwright/E2E.
 
@@ -114,9 +115,18 @@ A geração do pacote com `status: "failed"` está comprovada em dois níveis au
 - **Sem caminhos pessoais:** `os.tmpdir()`, `os.homedir()`, `process.cwd()` e `app.dbPath` nunca são serializados; `specFile` é relativo à raiz com `/` e `request.path` contém apenas caminho + query (sem host ou porta efêmera).
 - **Slug seguro:** derivado de `testInfo.title` (evitando colisão quando dois testes reutilizam o mesmo `scenario.name`), normalizado para ASCII `[a-z0-9-]`, compatível com Windows e Linux, truncado em até 64 caracteres com sufixo hash SHA-256 curto quando necessário.
 
+## Relatório HTML estático de evidências (Fatia R1)
+
+O script `npm.cmd run report:evidence` ([generate-evidence-report.ts](../scripts/generate-evidence-report.ts) e [evidence-report.ts](../scripts/evidence-report.ts)) lê `test-results/evidence/` (ou `EVIDENCE_OUTPUT_DIR`) e gera um único arquivo estático em **`test-results/evidence/index.html`**, sem dependência externa, sem CDN e sem `<script>`.
+
+- **Links autocontidos:** referencia os arquivos de cada pacote via caminhos relativos `./<project>/<slug>/<arquivo>`, permitindo navegar abrindo apenas o próprio artefato `evidence` no navegador.
+- **Conteúdo:** resumo da execução (contagens, durações, `verified`/`not_queried` e `provesNoPersistence: true`), índice navegável e bloco por cenário com manifesto resumido, trocas HTTP expansíveis, verificação no SQLite (preservando `null` literal), screenshots E2E (validadas por assinatura PNG) e links dos 4 JSONs.
+- **Tolerância e segurança:** isola pacotes incompletos ou com JSON inválido em `invalidBundles`, rejeita nomes inseguros (`../`), reaplica `SAFE_HEADER_ALLOWLIST`, redige segredos/`Bearer ` como `[REDACTED]`, remove caminhos pessoais e aplica escape HTML em todo texto vindo dos JSONs.
+- **Limite local:** como `evidence.ts` limpa apenas a pasta do próprio teste ao iniciar, pacotes locais de testes antigos ou renomeados continuam aparecendo no relatório local até limpeza manual de `test-results/evidence/`. No CI o diretório começa limpo.
+
 ## Artefatos em `test-results/`
 
-- `test-results/evidence/`: pacotes de evidência por cenário (`api/` e `e2e/`), gerados tanto no sucesso quanto na falha.
+- `test-results/evidence/`: pacotes de evidência por cenário (`api/` e `e2e/`) + relatório HTML estático `index.html` na raiz da pasta, gerados tanto no sucesso quanto na falha.
 - `test-results/playwright-artifacts/`: screenshots e traces automáticos de falha do Playwright no projeto `e2e`.
 - `test-results/playwright-report/`: relatório HTML gerado pelo Playwright (com os arquivos do pacote de evidência anexados).
 - O diretório `test-results/` inteiro está listado em `.gitignore` e não é versionado.
@@ -125,9 +135,9 @@ A geração do pacote com `status: "failed"` está comprovada em dois níveis au
 
 - **Triggers:** `push` na branch `main` e `pull_request` com alvo `main` (`concurrency` cancela runs obsoletos apenas em PR).
 - **Ambiente e permissões:** `ubuntu-latest`, Node.js `22`, `permissions: { contents: read }`, cache de `npm` e cache de `~/.cache/ms-playwright` (com `npx playwright install-deps chromium` em cache hit).
-- **Execução:** `npm ci` → `npm run typecheck` → `npm run test:all`.
-- **Artefatos publicados (sempre, em sucesso e falha):** `if: ${{ !cancelled() }}`, retenção de **14 dias**, `if-no-files-found: warn`:
-  - `evidence-run-<run_id>-attempt-<run_attempt>` (`test-results/evidence/`);
+- **Execução:** `npm ci` → `npm run typecheck` → `npm run test:all` → `npm run report:evidence` (com `if: ${{ !cancelled() }}`, rodando mesmo em falha de `test:all`).
+- **Artefatos publicados (somente 2, sempre em sucesso e falha):** `if: ${{ !cancelled() }}`, retenção de **14 dias**, `if-no-files-found: warn`:
+  - `evidence-run-<run_id>-attempt-<run_attempt>` (`test-results/evidence/`, contendo os pacotes e o `index.html` na raiz);
   - `playwright-report-run-<run_id>-attempt-<run_attempt>` (`test-results/playwright-report/`).
 - **Visibilidade em repositório público:** metadados do workflow, status dos steps e nomes/tamanhos dos artefatos ficam públicos; logs brutos e download dos `.zip` exigem login no GitHub, mas qualquer conta autenticada pode baixar artefatos de repositório público. Por isso, **nenhum dado real, segredo ou caminho pessoal** pode entrar nas evidências.
 

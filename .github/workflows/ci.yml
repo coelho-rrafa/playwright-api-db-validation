@@ -61,6 +61,10 @@ jobs:
       - name: Executar suíte completa (npm run test:all)
         run: npm run test:all
 
+      - name: Gerar relatório HTML de evidências
+        if: ${{ !cancelled() }}
+        run: npm run report:evidence
+
       - name: Publicar artefato de evidências por cenário
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
