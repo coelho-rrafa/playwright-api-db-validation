@@ -7,7 +7,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "test": "tsc && node --test dist/tests/unit/*.test.js",
+    "test": "tsc && node --test dist/tests/unit/*.test.js dist/tests/api/*.test.js",
+    "test:unit": "tsc && node --test dist/tests/unit/*.test.js",
+    "test:api": "tsc && node --test dist/tests/api/*.test.js",
     "manifest:sample": "tsc && node dist/scripts/generate-sample-manifest.js"
   },
   "devDependencies": {

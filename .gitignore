@@ -1,6 +1,8 @@
 node_modules/
 dist/
 test-results/
+*.db*
+*.sqlite*
 *.log
 .DS_Store
 Thumbs.db

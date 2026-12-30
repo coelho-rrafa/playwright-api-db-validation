@@ -1,5 +1,12 @@
 export { resolveScenario } from "./resolve-scenario.js";
-export { calculateDiscount, assertKnownVariant, validateReferenceDate } from "./discount.js";
+export {
+  applyCouponDiscount,
+  calculateDiscount,
+  assertKnownVariant,
+  validateReferenceDate,
+  type AppliedDiscount,
+  type ApplyCouponInput,
+} from "./discount.js";
 export { createSeededRandom } from "./seeded-random.js";
 export {
   KNOWN_VARIANTS,
