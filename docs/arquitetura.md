@@ -27,6 +27,10 @@ src/db/ (SQLite local com CHECK, FOREIGN KEY e transação)
         ↓
 tests/playwright/ (APIRequestContext + SELECT direto no SQLite)
 tests/e2e/ (Chromium headless: UI + API + SELECT direto no SQLite)
+        ↓
+test-results/evidence/ (pacote de evidência por cenário em sucesso e falha + relatório HTML)
+        ↓
+.github/workflows/ci.yml (CI: typecheck + 69 testes em Node 22 + publicação de artefatos)
 ```
 
 Nos testes de integração e E2E, a conversão entre manifesto resolvido e entrada da API fica fora de `src/api/`. Assim a aplicação continua sem conhecimento de cenário, variante, `seed` ou manifesto.
@@ -39,12 +43,14 @@ Nos testes de integração e E2E, a conversão entre manifesto resolvido e entra
 - `src/db/` define o schema SQLite (`CHECK`, `FOREIGN KEY` e transação) e o repositório de persistência e consulta.
 - `src/web/` contém a tela única HTML/CSS/JS vanilla (`index.html`), sem framework nem etapa extra de build.
 - `scripts/` reúne os utilitários locais: subir API e tela (`start.ts`) e gerar manifesto de exemplo (`generate-sample-manifest.ts`).
-- `tests/unit/` valida catálogo, variantes, desconto, `seed`, manifesto, datas e limites sem subir API nem banco.
-- `tests/api/` valida persistência SQLite, contrato e erros HTTP da API e integração resolver → API → banco via `node:test`.
-- `tests/playwright/` valida API e `SELECT` direto no SQLite com Playwright (`APIRequestContext`, projeto `api`, sem navegador).
-- `tests/e2e/` valida o fluxo completo pela tela em Chromium headless com Playwright (projeto `e2e`: UI + API + `SELECT` direto no SQLite).
+- `tests/unit/` valida catálogo, variantes, desconto, `seed`, manifesto, datas, limites e o empacotador/sanitizador de evidências sem subir API nem banco (28 testes).
+- `tests/api/` valida persistência SQLite, contrato e erros HTTP da API e integração resolver → API → banco via `node:test` (22 testes).
+- `tests/playwright/` valida API e `SELECT` direto no SQLite com Playwright (`APIRequestContext`, projeto `api`, sem navegador), gerando pacote de evidência por cenário (8 testes).
+- `tests/e2e/` valida o fluxo completo pela tela em Chromium headless com Playwright (projeto `e2e`: UI + API + `SELECT` direto no SQLite), gerando pacote de evidência com screenshots (6 testes).
+- `tests/evidence/` reúne os testes integrados que reexecutam Playwright (`api` + `e2e`) e um cenário controlado de falha E2E em diretório isolado em `os.tmpdir()` (5 testes).
+- `.github/workflows/` contém `ci.yml`, camada de prova contínua que executa `typecheck` e os 69 testes (`npm run test:all`) e publica evidências e relatório HTML como artefatos.
 - `docs/` guarda a documentação viva e os registros históricos por fatia.
-- `test-results/` guarda artefatos gerados por execução (manifestos, screenshots, traces, report HTML e banco local de `start.ts`), ignorados pelo Git.
+- `test-results/` guarda artefatos gerados por execução (pacotes em `evidence/`, manifestos, screenshots, traces, report HTML e banco local de `start.ts`), ignorados pelo Git.
 
 ## Fronteiras e contratos
 
@@ -55,6 +61,8 @@ Nos testes de integração e E2E, a conversão entre manifesto resolvido e entra
 - **Sem campo silencioso:** campo declarado sem efeito falha explicitamente ou precisa constar como placeholder nomeado no catálogo e no manifesto.
 - **Variante explícita:** cada variante tem comportamento validado em código, não apenas rótulo.
 - **Placeholder explícito:** faixa, limite, política ou data sem fonte de negócio aprovada fica marcado como placeholder, nunca como regra escondida.
+- **Evidência por cenário (sucesso e falha):** cada teste Playwright gera pacote autocontido e sanitizado (allowlist de headers e sem caminhos pessoais) com prova estrita de persistência ou ausência de gravação baseada em consulta real ao SQLite. O schema dos arquivos e detalhes das fixtures ficam em [playwright-e-testes.md](./playwright-e-testes.md).
+- **CI como camada de prova e artefato:** o workflow em [ci.yml](../.github/workflows/ci.yml) executa os 69 testes em Node 22 e publica os pacotes de evidência e o relatório HTML tanto em sucesso quanto em falha (`retention-days: 14`), sem prometer garantias além do escopo sintético local.
 
 ## Variantes cobertas
 
@@ -72,10 +80,16 @@ Nos testes de integração e E2E, a conversão entre manifesto resolvido e entra
 4. Tela simples somente depois da prova API/banco.
 5. README público ligando método e prova executável.
 
+Extensão posterior (Fatias E1–E4): pacote de evidência por cenário em sucesso e falha, workflow de CI publicando evidências e relatório HTML como artefatos, endurecimento de `provesNoPersistence` e cenário controlado de falha E2E, além de atualização das actions do CI.
+
 Regra de construção: documentação e lista de testes aprovada antes do código, ciclo em fatia pequena, diff revisado e checkpoint entre fatias.
 
 ## Referências relacionadas
 
 - [README.md](../README.md) — visão geral e comandos rápidos.
 - [decisoes.md](./decisoes.md) — registro curto das decisões técnicas por fatia.
+- [playwright-e-testes.md](./playwright-e-testes.md) — organização dos 69 testes, contrato do pacote de evidência e detalhes do CI.
+- [operacao-local.md](./operacao-local.md) — pré-requisitos, scripts e execução local.
+- [limites-e-licoes-ia.md](./limites-e-licoes-ia.md) — limites honestos do escopo sintético e lições práticas.
+- [.github/workflows/ci.yml](../.github/workflows/ci.yml) — pipeline de CI e publicação de artefatos.
 - Registros históricos de entrega: [fatia-1-testes.md](./fatia-1-testes.md), [fatia-2-testes.md](./fatia-2-testes.md), [fatia-3-testes.md](./fatia-3-testes.md) e [fatia-4-testes.md](./fatia-4-testes.md).

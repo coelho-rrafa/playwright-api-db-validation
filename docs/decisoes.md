@@ -63,3 +63,27 @@ Cada teste cria seu próprio banco SQLite em diretório temporário (`os.tmpdir(
 ## 2026-12-30 — Erros padronizados e correções de robustez
 
 Erros da API usam sempre `{ error: { code, message } }`. Nas correções posteriores às Fatias 2 e 3, `GET /orders/%` passou a responder `400` (`INVALID_ORDER_ID`) em vez de `500`, e payloads com tipos inválidos passaram a ser barrados explicitamente com `400` sem gravar no banco. Como a API reaproveita `ResolverError`, alguns códigos de validação de entrada ainda mantêm termos herdados do resolver (`INVALID_SCENARIO`, `OVERRIDE_INVALID_VALUE`, `OVERRIDE_OUT_OF_RANGE`).
+
+## 2026-12-30 — Evidência por cenário em sucesso e falha
+
+Nas Fatias E1–E4, todo teste Playwright (`api` e `e2e`) passou a gerar um pacote autocontido em `test-results/evidence/<project>/<slug>/` e anexar os arquivos no relatório HTML tanto no sucesso quanto na falha (com `ui-final.png` no `e2e` e sem abrir navegador no `api`). O funcionamento em falha está comprovado no unitário e em cenário controlado E2E isolado em `os.tmpdir()`.
+
+## 2026-12-30 — Allowlist de headers e sanitização nas evidências
+
+`http-exchanges.json` registra apenas headers presentes em `SAFE_HEADER_ALLOWLIST` (`accept` e `content-type`), descartando headers sensíveis (`authorization`, `cookie`, `set-cookie`, `x-api-key`). Os 4 JSONs do pacote não serializam caminhos pessoais (`os.tmpdir()`, `os.homedir()`, `process.cwd()`, `dbPath`), já que em repositório público qualquer conta autenticada no GitHub pode baixar artefatos do CI.
+
+## 2026-12-30 — `provesNoPersistence` estrito com `not_queried` e `null`
+
+Na correção das Fatias E1–E4, `provesNoPersistence` passou a ser `true` somente com consulta real ao SQLite (`verificationStatus: "verified"`), `counts: { orders: 0, orderItems: 0 }` e ao menos uma troca HTTP de erro (`status >= 400`). Banco vazio sem erro HTTP resulta em `false`; ausência de consulta ao SQLite grava `verificationStatus: "not_queried"`, `counts: null` e `provesNoPersistence: null`.
+
+## 2026-12-30 — CI com artefatos em sucesso e falha
+
+`.github/workflows/ci.yml` executa `npm ci`, `npm run typecheck` e `npm run test:all` (69 testes) em `push` e `pull_request` para `main`, com `permissions: { contents: read }`. Os artefatos de `test-results/evidence/` e `test-results/playwright-report/` são publicados com `if: ${{ !cancelled() }}` e `if-no-files-found: warn`, garantindo coleta tanto em sucesso quanto em falha.
+
+## 2026-12-30 — Retenção de 14 dias nos artefatos de CI
+
+Os dois artefatos publicados pelo workflow (`evidence-run-...` e `playwright-report-run-...`) usam `retention-days: 14`, mantendo janela suficiente para revisão de PRs e execuções recentes sem retenção indefinida.
+
+## 2026-12-30 — Actions em runtime Node 24 mantendo o projeto em Node 22
+
+O workflow usa `actions/checkout@v7`, `actions/setup-node@v7`, `actions/cache@v6` e `actions/upload-artifact@v7` (compatíveis com o runtime Node 24 do GitHub Actions), enquanto `setup-node` (`node-version: "22"`) e `package.json` (`engines.node: ">=22.13.0"`) mantêm a execução do projeto e dos 69 testes em Node.js `22`. As actions seguem referenciadas por tag major, sem pin por SHA (limite registrado em [limites-e-licoes-ia.md](./limites-e-licoes-ia.md)).
