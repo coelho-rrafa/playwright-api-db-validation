@@ -42,11 +42,12 @@ As lições abaixo vêm diretamente da forma como este repositório foi constru�
    - entrada malformada na URL (`A1`: `GET /orders/%` retornando `400 INVALID_ORDER_ID` em vez de `500`);
    - payloads com tipos inválidos (`M6` na API: `null`, array, número como string, decimal em inteiro).
 7. **Reutilizar uma fonte única de regra:** extrair `applyCouponDiscount` para ser usada tanto pelo resolver quanto pela API evitou divergência entre o manifesto esperado e o valor realmente persistido.
+8. **Alocar modelo por papel, não por hábito:** modelos econômicos constroem bem em fatias pequenas, guiadas por critério claro e checkpoint; modelos mais fortes entregam mais valor em revisão independente e decisões difíceis de desenho ou risco. O custo real se mede por resultado aceito sem retrabalho, não por prompt isolado.
 
 ## Referências relacionadas
 
 - [arquitetura.md](./arquitetura.md) — visão geral e fronteiras.
 - [decisoes.md](./decisoes.md) — registro das decisões técnicas.
 - [fluxo-de-massa-e-resolver.md](./fluxo-de-massa-e-resolver.md) — regras e placeholders do resolver.
-- [playwright-e-testes.md](./playwright-e-testes.md) — cobertura atual dos 58 testes.
+- [playwright-e-testes.md](./playwright-e-testes.md) — cobertura atual dos 67 testes.
 - [operacao-local.md](./operacao-local.md) — pré-requisitos e avisos de execução.
