@@ -26,7 +26,6 @@ Este documento registra o que este projeto **não** representa ou suporta e as l
 - Sem edição, pagamento posterior ou cancelamento de pedido.
 - Sem migrações versionadas de schema SQLite.
 - Sem build/bundling de frontend, responsividade avançada ou testes em múltiplos navegadores (apenas Chromium headless).
-- Sem pipeline de CI configurada neste repositório.
 
 ## Lições práticas de uso de IA neste projeto
 

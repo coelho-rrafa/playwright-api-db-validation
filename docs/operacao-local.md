@@ -29,12 +29,13 @@ Execute todos os comandos a partir da raiz do repositório. Os arquivos [start.t
 | `npm.cmd run typecheck` | `tsc --noEmit` (checagem estrita de tipos). |
 | `npm.cmd run build` | `tsc` (compila TypeScript para `dist/`). |
 | `npm.cmd start` | Compila e sobe API + tela em `http://127.0.0.1:3000`. |
-| `npm.cmd run test:unit` | Compila e roda os 22 testes unitários (`node:test`). |
+| `npm.cmd run test:unit` | Compila e roda os 27 testes unitários (`node:test`), incluindo o empacotador de evidências. |
 | `npm.cmd run test:api` | Compila e roda os 22 testes de SQLite, API e integração (`node:test`). |
-| `npm.cmd test` | Compila e roda os 44 testes `node:test` (`unit` + `api`). |
+| `npm.cmd test` | Compila e roda os 49 testes `node:test` (`unit` + `api`). |
 | `npm.cmd run test:pw` | Compila e roda os 8 testes Playwright de API + SQLite (`--project=api`, sem navegador). |
 | `npm.cmd run test:e2e` | Compila e roda os 6 testes Playwright E2E (`--project=e2e`, Chromium headless). |
-| `npm.cmd run test:all` | Compila e roda os 58 testes (44 `node:test` + 8 Playwright `api` + 6 Playwright `e2e`). |
+| `npm.cmd run test:evidence` | Compila e roda os 4 testes integrados autocontidos dos pacotes de evidência (`node:test`). |
+| `npm.cmd run test:all` | Compila e roda os 67 testes (49 `node:test` + 8 Playwright `api` + 6 Playwright `e2e` + 4 integrados de evidência). |
 | `npm.cmd run manifest:sample` | Compila e gera `test-results/manifesto-exemplo.json`. |
 
 ## Subir API e tela localmente (`scripts/start.ts`)

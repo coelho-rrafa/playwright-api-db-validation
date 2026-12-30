@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Build, testes e evidências
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Instalar dependências (npm ci)
+        run: npm ci
+
+      - name: Ler versão exata do Playwright
+        id: playwright-version
+        run: |
+          PW_VERSION=$(node -p "require('./node_modules/@playwright/test/package.json').version")
+          echo "version=${PW_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Restaurar cache do Chromium do Playwright
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Instalar Chromium e dependências de sistema (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Instalar dependências de sistema do Chromium (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Checagem de tipos (TypeScript)
+        run: npm run typecheck
+
+      - name: Executar suíte completa (67 testes)
+        run: npm run test:all
+
+      - name: Publicar artefato de evidências por cenário
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: test-results/evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Publicar relatório HTML do Playwright
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: test-results/playwright-report/
+          retention-days: 14
+          if-no-files-found: warn

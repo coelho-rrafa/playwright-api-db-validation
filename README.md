@@ -1,5 +1,7 @@
 # playwright-api-db-validation
 
+[![CI](https://github.com/coelho-rrafa/playwright-api-db-validation/actions/workflows/ci.yml/badge.svg)](https://github.com/coelho-rrafa/playwright-api-db-validation/actions/workflows/ci.yml)
+
 Projeto sintético que prova, em código rodando localmente, um fluxo completo de QA com apoio de IA: o cenário declara a intenção, a configuração guarda o que é permitido, o resolver gera um pedido determinístico com manifesto, a API aplica a regra sem conhecer o teste, o SQLite comprova a persistência e o Playwright valida UI, API e banco juntos.
 
 Tudo aqui é fictício — clientes, produtos, cupons e valores. O domínio escolhido foi pedidos com desconto em centavos inteiros.
