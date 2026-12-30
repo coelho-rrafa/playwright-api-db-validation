@@ -50,6 +50,17 @@ export function validateReferenceDate(referenceDate: string): void {
       `Data de referência fora de intervalo válido: "${referenceDate}".`,
     );
   }
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    throw new ResolverError(
+      "INVALID_REFERENCE_DATE",
+      `Data de referência inexistente no calendário: "${referenceDate}".`,
+    );
+  }
 }
 
 export function assertKnownVariant(variant: string): Variant {
@@ -156,45 +167,37 @@ export function calculateDiscount(input: DiscountInput): DiscountResult {
     );
   }
 
-  try {
-    const applied = applyCouponDiscount({
-      couponCode: input.couponCode,
-      subtotalCents: input.subtotalCents,
-      referenceDate: input.referenceDate,
-      catalog: input.catalog,
-    });
+  const applied = applyCouponDiscount({
+    couponCode: input.couponCode,
+    subtotalCents: input.subtotalCents,
+    referenceDate: input.referenceDate,
+    catalog: input.catalog,
+  });
 
-    if (variant === "cupom_invalido") {
-      throw new ResolverError(
-        "VARIANT_CONDITION_NOT_MET",
-        `Variante "cupom_invalido" esperava cupom inexistente ou expirado, mas "${input.couponCode}" está válido em ${input.referenceDate}.`,
-      );
-    }
-
-    if (variant === "abaixo_do_minimo") {
-      const minSubtotal = applied.discountMeta?.minSubtotalCents ?? 0;
-      throw new ResolverError(
-        "VARIANT_CONDITION_NOT_MET",
-        `Variante "abaixo_do_minimo" esperava subtotal menor que ${minSubtotal} centavos, mas o subtotal atual é ${input.subtotalCents}.`,
-      );
-    }
-
-    if (variant === "cupom_com_teto" && !applied.discountMeta?.capApplied) {
-      throw new ResolverError(
-        "VARIANT_CONDITION_NOT_MET",
-        `Variante "cupom_com_teto" esperava desconto bruto (${applied.discountMeta?.rawDiscountCents ?? 0}) maior que o teto (${applied.discountMeta?.capCents ?? 0}).`,
-      );
-    }
-
-    return {
-      variant,
-      ...applied,
-    };
-  } catch (err) {
-    if (err instanceof ResolverError) {
-      // Preserva as recusas esperadas nas variantes negativas
-      throw err;
-    }
-    throw err;
+  if (variant === "cupom_invalido") {
+    throw new ResolverError(
+      "VARIANT_CONDITION_NOT_MET",
+      `Variante "cupom_invalido" esperava cupom inexistente ou expirado, mas "${input.couponCode}" está válido em ${input.referenceDate}.`,
+    );
   }
+
+  if (variant === "abaixo_do_minimo") {
+    const minSubtotal = applied.discountMeta?.minSubtotalCents ?? 0;
+    throw new ResolverError(
+      "VARIANT_CONDITION_NOT_MET",
+      `Variante "abaixo_do_minimo" esperava subtotal menor que ${minSubtotal} centavos, mas o subtotal atual é ${input.subtotalCents}.`,
+    );
+  }
+
+  if (variant === "cupom_com_teto" && !applied.discountMeta?.capApplied) {
+    throw new ResolverError(
+      "VARIANT_CONDITION_NOT_MET",
+      `Variante "cupom_com_teto" esperava desconto bruto (${applied.discountMeta?.rawDiscountCents ?? 0}) maior que o teto (${applied.discountMeta?.capCents ?? 0}).`,
+    );
+  }
+
+  return {
+    variant,
+    ...applied,
+  };
 }

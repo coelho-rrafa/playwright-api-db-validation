@@ -275,4 +275,55 @@ describe("API local (testes 6–15)", () => {
       ["cust-padrao", "cust-vip"],
     );
   });
+
+  it("A1. GET /orders/% retorna erro de cliente padronizado (400), nunca 500", async () => {
+    const res = await fetch(`${ctx.baseUrl}/orders/%`);
+    assert.equal(res.status, 400);
+    const body = (await res.json()) as ApiErrorResponse;
+    assert.equal(body.error.code, "INVALID_ORDER_ID");
+    assert.ok(body.error.message.trim().length > 0);
+  });
+
+  it("M6. POST /orders recusa tipos inválidos (400) sem gravar no banco", async () => {
+    const invalidPayloads: unknown[] = [
+      null,
+      [],
+      { customerId: 123, items: [{ productId: "prod-camiseta", quantity: 1 }] },
+      { customerId: "cust-padrao", items: [{ productId: "prod-camiseta", quantity: "1" }] },
+      { customerId: "cust-padrao", items: [{ productId: "prod-camiseta", quantity: 1.5 }] },
+      {
+        customerId: "cust-padrao",
+        items: [{ productId: "prod-camiseta", quantity: 1, unitPriceCents: "5000" }],
+      },
+      {
+        customerId: "cust-padrao",
+        items: [{ productId: "prod-camiseta", quantity: 1 }],
+        couponCode: 10,
+      },
+      {
+        customerId: "cust-padrao",
+        items: [{ productId: "prod-camiseta", quantity: 1 }],
+        paymentMethod: 99,
+      },
+      {
+        customerId: "cust-padrao",
+        items: [{ productId: "prod-camiseta", quantity: 1 }],
+        referenceDate: 20261230,
+      },
+    ];
+
+    for (const payload of invalidPayloads) {
+      const res = await fetch(`${ctx.baseUrl}/orders`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      assert.equal(res.status, 400, `esperava 400 para ${JSON.stringify(payload)}`);
+      const body = (await res.json()) as ApiErrorResponse;
+      assert.equal(typeof body.error.code, "string");
+      assert.ok(body.error.message.trim().length > 0);
+    }
+
+    assert.equal(ctx.repository.countOrders(), 0);
+  });
 });

@@ -158,7 +158,13 @@ export function createApiServer(options: ApiServerOptions): Server {
       }
 
       if (method === "GET" && pathname.startsWith("/orders/")) {
-        const id = decodeURIComponent(pathname.slice("/orders/".length));
+        let id: string;
+        try {
+          id = decodeURIComponent(pathname.slice("/orders/".length));
+        } catch {
+          sendError(res, 400, "INVALID_ORDER_ID", "Identificador de pedido com codificação inválida na URL.");
+          return;
+        }
         if (id.length === 0 || id.includes("/")) {
           sendError(res, 404, "ORDER_NOT_FOUND", `Pedido não encontrado: "${id}".`);
           return;

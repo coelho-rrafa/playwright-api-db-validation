@@ -4,9 +4,13 @@
   "private": true,
   "description": "Projeto sintético de validação com resolver determinístico, API local, SQLite, tela mínima e testes Playwright (API e E2E).",
   "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
+    "start": "tsc && node dist/scripts/start.js",
     "test": "tsc && node --test dist/tests/unit/*.test.js dist/tests/api/*.test.js",
     "test:unit": "tsc && node --test dist/tests/unit/*.test.js",
     "test:api": "tsc && node --test dist/tests/api/*.test.js",
