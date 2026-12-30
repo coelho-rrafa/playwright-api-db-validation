@@ -10,9 +10,12 @@
     "test": "tsc && node --test dist/tests/unit/*.test.js dist/tests/api/*.test.js",
     "test:unit": "tsc && node --test dist/tests/unit/*.test.js",
     "test:api": "tsc && node --test dist/tests/api/*.test.js",
+    "test:pw": "tsc && playwright test",
+    "test:all": "tsc && node --test dist/tests/unit/*.test.js dist/tests/api/*.test.js && playwright test",
     "manifest:sample": "tsc && node dist/scripts/generate-sample-manifest.js"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.0.0",
     "typescript": "^5.8.0"
   }
