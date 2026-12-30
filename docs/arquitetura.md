@@ -1,66 +1,70 @@
 # Arquitetura — playwright-api-db-validation
 
-Projeto sintético para provar, em código executável, um método de QA com agente: cenário declara intenção, configuração guarda opções, código resolve e valida, API aplica regra, banco prova persistência e Playwright valida o resultado.
+Projeto sintético para provar, em código executável, um fluxo completo de QA com apoio de IA: o cenário declara a intenção, a configuração guarda o que é permitido, o resolver gera um pedido determinístico com manifesto, a API aplica a regra sem conhecer o teste, o SQLite comprova a persistência e o Playwright valida UI, API e banco juntos.
 
 Nenhum dado real entra neste projeto. Domínio, clientes, produtos, cupons e valores são fictícios.
 
 ## Domínio sintético
 
-Pedidos com desconto.
+Pedidos com desconto em centavos inteiros.
 
-Um pedido tem cliente, itens, cupom opcional, forma de pagamento e status. A regra principal é o desconto: percentual, teto, valor mínimo, cupom inválido e total final.
+Um pedido tem cliente, itens, cupom opcional, forma de pagamento, data de referência e status (`CREATED`). A regra principal é o desconto: percentual, teto, valor mínimo, cupom inválido ou expirado e total final.
 
 ## Fluxo
 
 ```text
-cenário declara intenção
-  cliente + itens + cupom + pagamento + variante
+cenário declarado (intenção + seed + variante)
         ↓
-configuração guarda opções
-  clientes, produtos, cupons, pagamentos, faixas
+config/catalog.json (clientes, produtos, cupons, pagamentos, faixas, placeholders)
         ↓
-resolver valida e monta
-  combinação válida, valores com seed, manifesto
+src/resolver/ (valida combinação, aplica seed/overrides, calcula via applyCouponDiscount e gera manifesto)
         ↓
-API local cria pedido
-  aplica desconto e grava no SQLite
+src/web/index.html (tela mínima vanilla opcional: carrega /catalog e envia POST /orders sem conhecer cenário)
         ↓
-Playwright valida
-  resposta da API + registro no banco + total esperado
+src/api/ (recebe pedido resolvido sem conhecer cenário/variante/seed, aplica regra e persiste)
+        ↓
+src/db/ (SQLite local com CHECK, FOREIGN KEY e transação)
+        ↓
+tests/playwright/ (APIRequestContext + SELECT direto no SQLite)
+tests/e2e/ (Chromium headless: UI + API + SELECT direto no SQLite)
 ```
+
+Nos testes de integração e E2E, a conversão entre manifesto resolvido e entrada da API fica fora de `src/api/`. Assim a aplicação continua sem conhecimento de cenário, variante, `seed` ou manifesto.
 
 ## Camadas
 
-- `config/` guarda opções permitidas, padrões, faixas e restrições do domínio sintético.
-- `src/resolver/` valida a combinação declarada, randomiza valores com seed e gera manifesto.
-- `src/api/` expõe API local pequena para criar e consultar pedidos.
-- `src/db/` persiste pedidos em SQLite e oferece consultas de validação.
-- `tests/unit/` prova resolver, desconto e manifesto sem subir API.
-- `tests/api/` prova contrato e regra pela API.
-- `tests/e2e/` prova fluxo com Playwright a partir do cenário declarado.
-- `docs/` guarda arquitetura, decisões e fatias.
-- `test-results/` guarda manifesto e evidências geradas por execução. Não versionar resultado temporário.
+- `config/` guarda o catálogo sintético permitido: padrões, faixas, clientes, produtos, formas de pagamento, cupons e placeholders.
+- `src/resolver/` valida a combinação declarada, randomiza valores com `seed`, expõe a fonte única `applyCouponDiscount` e gera o manifesto.
+- `src/api/` expõe a API HTTP local para servir a tela e o catálogo público, criar e consultar pedidos e mapear erros em formato padronizado.
+- `src/db/` define o schema SQLite (`CHECK`, `FOREIGN KEY` e transação) e o repositório de persistência e consulta.
+- `src/web/` contém a tela única HTML/CSS/JS vanilla (`index.html`), sem framework nem etapa extra de build.
+- `scripts/` reúne os utilitários locais: subir API e tela (`start.ts`) e gerar manifesto de exemplo (`generate-sample-manifest.ts`).
+- `tests/unit/` valida catálogo, variantes, desconto, `seed`, manifesto, datas e limites sem subir API nem banco.
+- `tests/api/` valida persistência SQLite, contrato e erros HTTP da API e integração resolver → API → banco via `node:test`.
+- `tests/playwright/` valida API e `SELECT` direto no SQLite com Playwright (`APIRequestContext`, projeto `api`, sem navegador).
+- `tests/e2e/` valida o fluxo completo pela tela em Chromium headless com Playwright (projeto `e2e`: UI + API + `SELECT` direto no SQLite).
+- `docs/` guarda a documentação viva e os registros históricos por fatia.
+- `test-results/` guarda artefatos gerados por execução (manifestos, screenshots, traces, report HTML e banco local de `start.ts`), ignorados pelo Git.
 
-## Contratos
+## Fronteiras e contratos
 
-- Cenário declara escolha; spec não espalha dado solto.
-- Configuração guarda o que pode ser escolhido; resolver decide a combinação final.
-- Resolver é determinístico: mesma entrada e mesma seed geram mesmo manifesto.
-- API não conhece cenário de teste. Ela recebe pedido resolvido e aplica regra.
-- Banco prova persistência. Assert final valida total, desconto, status e registro gravado.
-- Campo declarado precisa mudar a saída. Campo sem efeito é placeholder nomeado.
-- Variante tem comportamento explícito, não só rótulo.
-- Faixa ou limite sem fonte aprovada é placeholder, nunca regra escondida.
+- **Separação cenário vs aplicação:** o cenário declara a escolha; o spec não espalha valores mágicos. A API e a tela não conhecem cenário, variante, `seed` ou manifesto, e a API recusa campos de cenário ou totais calculados enviados pelo cliente.
+- **Configuração e determinismo:** o catálogo guarda o que pode ser escolhido; o resolver decide a combinação final. Mesma entrada com a mesma `seed` gera o mesmo manifesto.
+- **Fonte única de desconto:** a regra de cálculo de cupom mora em `applyCouponDiscount` (`src/resolver/discount.ts`) e é reutilizada pelo resolver e pela API.
+- **Validação em camadas:** nos fluxos de integração e E2E, a validação não para na tela nem no status HTTP. Os testes conferem contrato, tipos estritos (incluindo `null` real vs texto/ausência) e `SELECT` direto no SQLite.
+- **Sem campo silencioso:** campo declarado sem efeito falha explicitamente ou precisa constar como placeholder nomeado no catálogo e no manifesto.
+- **Variante explícita:** cada variante tem comportamento validado em código, não apenas rótulo.
+- **Placeholder explícito:** faixa, limite, política ou data sem fonte de negócio aprovada fica marcado como placeholder, nunca como regra escondida.
 
-## Variantes iniciais
+## Variantes cobertas
 
-- `sem_cupom`: pedido sem desconto.
-- `cupom_valido`: desconto percentual aplicado.
-- `cupom_com_teto`: desconto limitado pelo teto do cupom.
-- `abaixo_do_minimo`: cupom recusado por valor mínimo não atingido.
-- `cupom_invalido`: cupom inexistente ou expirado recusado com erro claro.
+- `sem_cupom`: desconto zero e total igual ao subtotal; usa pagamento padrão quando omitido.
+- `cupom_valido`: desconto percentual aplicado com `Math.round`, sem atingir o teto.
+- `cupom_com_teto`: desconto limitado pelo teto configurado do cupom.
+- `abaixo_do_minimo`: cupom recusado quando o subtotal não atinge o valor mínimo.
+- `cupom_invalido`: cupom inexistente ou expirado (contra `referenceDate` fixa) recusado com erro claro.
 
-## Fatias
+## Fatias e regra de construção
 
 1. Documentação, lista de testes, configuração, resolver e manifesto.
 2. API local e SQLite criando pedido com desconto.
@@ -68,6 +72,10 @@ Playwright valida
 4. Tela simples somente depois da prova API/banco.
 5. README público ligando método e prova executável.
 
-## Regra de construção
+Regra de construção: documentação e lista de testes aprovada antes do código, ciclo em fatia pequena, diff revisado e checkpoint entre fatias.
 
-Documentação e testes antes do código. Lista de testes aprovada pelo QA antes da implementação. Fatia pequena, diff revisado e checkpoint entre fatias.
+## Referências relacionadas
+
+- [README.md](../README.md) — visão geral e comandos rápidos.
+- [decisoes.md](./decisoes.md) — registro curto das decisões técnicas por fatia.
+- Registros históricos de entrega: [fatia-1-testes.md](./fatia-1-testes.md), [fatia-2-testes.md](./fatia-2-testes.md), [fatia-3-testes.md](./fatia-3-testes.md) e [fatia-4-testes.md](./fatia-4-testes.md).

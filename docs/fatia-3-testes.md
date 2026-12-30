@@ -1,5 +1,7 @@
 # Fatia 3 — Playwright validando API e banco
 
+> **Registro histórico:** este documento registra o escopo e a lista de testes aprovados na entrega da Fatia 3. Para a referência atual do projeto, consulte [arquitetura.md](./arquitetura.md), [decisoes.md](./decisoes.md), os demais documentos vivos em `docs/` e o [README.md](../README.md).
+
 Objetivo: provar com Playwright (`APIRequestContext`, sem navegador/UI) o fluxo completo a partir do cenário declarado: **cenário declarado → manifesto resolvido → APIRequestContext → validação completa de status, contrato, tipos e erro → `SELECT` direto no SQLite**.
 
 ## Decisões aprovadas

@@ -1,5 +1,7 @@
 # Fatia 1 — configuração, resolver e manifesto
 
+> **Registro histórico:** este documento registra o escopo e a lista de testes aprovados na entrega da Fatia 1. Para a referência atual do projeto, consulte [arquitetura.md](./arquitetura.md), [decisoes.md](./decisoes.md), os demais documentos vivos em `docs/` e o [README.md](../README.md).
+
 Objetivo: provar que o cenário declara intenção, a configuração guarda opções e o resolver monta um pedido válido, determinístico e rastreável, sem API e sem banco ainda.
 
 ## Escopo

@@ -1,5 +1,7 @@
 # Fatia 4 — Tela mínima e E2E Playwright (UI + API + SQLite)
 
+> **Registro histórico:** este documento registra o escopo e a lista de testes aprovados na entrega da Fatia 4. Para a referência atual do projeto, consulte [arquitetura.md](./arquitetura.md), [decisoes.md](./decisoes.md), os demais documentos vivos em `docs/` e o [README.md](../README.md).
+
 Objetivo: provar com Playwright em Chromium headless o fluxo completo pela interface web mínima: **cenário declarado → manifesto resolvido → preenchimento da tela (`GET /`) → `POST /orders` → validação visual (UI) + validação de contrato/tipos (API) + `SELECT` direto no SQLite**.
 
 ## Decisões aprovadas

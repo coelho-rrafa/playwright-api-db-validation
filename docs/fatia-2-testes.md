@@ -1,5 +1,7 @@
 # Fatia 2 — API local e SQLite
 
+> **Registro histórico:** este documento registra o escopo e a lista de testes aprovados na entrega da Fatia 2. Para a referência atual do projeto, consulte [arquitetura.md](./arquitetura.md), [decisoes.md](./decisoes.md), os demais documentos vivos em `docs/` e o [README.md](../README.md).
+
 Objetivo: provar que a API local recebe um pedido já resolvido (sem conhecer cenário de teste, variante ou seed), aplica a regra de desconto reutilizando a fonte única `applyCouponDiscount`, persiste no SQLite com integridade referencial e constraints `CHECK`, e permite validar ponta a ponta **resolver → API → banco**.
 
 ## Decisões aprovadas
