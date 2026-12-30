@@ -72,12 +72,15 @@ export interface RawOrderItemEvidenceRow extends RawOrderItemRow {
   order_id: string;
 }
 
+export type DbVerificationStatus = "verified" | "not_queried";
+
 export interface DbVerificationArtifact {
+  verificationStatus: DbVerificationStatus;
   counts: {
     orders: number;
     orderItems: number;
-  };
-  provesNoPersistence: boolean;
+  } | null;
+  provesNoPersistence: boolean | null;
   orders: RawOrderRow[];
   orderItems: RawOrderItemEvidenceRow[];
 }
@@ -93,11 +96,12 @@ export interface EvidenceIndexArtifact {
   scenarios: ScenarioRef[];
   manifestStatus: ManifestArtifact["status"];
   httpExchangeCount: number;
+  dbVerificationStatus: DbVerificationStatus;
   dbCounts: {
     orders: number;
     orderItems: number;
-  };
-  provesNoPersistence: boolean;
+  } | null;
+  provesNoPersistence: boolean | null;
   files: string[];
 }
 
@@ -207,7 +211,10 @@ export function parseResponseBody(
   return rawText.slice(0, MAX_RAW_BODY_CHARS);
 }
 
-export function snapshotDirectSqlite(db: OrderDatabase): DbVerificationArtifact {
+export function snapshotDirectSqlite(
+  db: OrderDatabase,
+  options?: { hasHttpErrorExchange?: boolean },
+): DbVerificationArtifact {
   const counts = countDirectSqlite(db);
 
   const orders = db
@@ -231,8 +238,12 @@ export function snapshotDirectSqlite(db: OrderDatabase): DbVerificationArtifact 
     .all() as unknown as RawOrderItemEvidenceRow[];
 
   return {
+    verificationStatus: "verified",
     counts,
-    provesNoPersistence: counts.orders === 0 && counts.orderItems === 0,
+    provesNoPersistence:
+      counts.orders === 0 &&
+      counts.orderItems === 0 &&
+      Boolean(options?.hasHttpErrorExchange),
     orders,
     orderItems,
   };
@@ -411,16 +422,39 @@ export class EvidenceCollector {
   } {
     const manifestArtifact = this.buildManifestArtifact();
     const httpExchanges = this.buildHttpExchanges();
-    const dbArtifact =
-      params.dbSnapshot ??
-      (params.db
-        ? snapshotDirectSqlite(params.db)
-        : {
-            counts: { orders: 0, orderItems: 0 },
-            provesNoPersistence: true,
-            orders: [],
-            orderItems: [],
-          });
+    const hasHttpErrorExchange = httpExchanges.some((ex) => ex.response.status >= 400);
+
+    let dbArtifact: DbVerificationArtifact;
+    if (params.dbSnapshot) {
+      if (params.dbSnapshot.verificationStatus !== "verified") {
+        dbArtifact = {
+          verificationStatus: "not_queried",
+          counts: null,
+          provesNoPersistence: null,
+          orders: [],
+          orderItems: [],
+        };
+      } else {
+        dbArtifact = {
+          ...params.dbSnapshot,
+          provesNoPersistence:
+            params.dbSnapshot.counts !== null &&
+            params.dbSnapshot.counts.orders === 0 &&
+            params.dbSnapshot.counts.orderItems === 0 &&
+            hasHttpErrorExchange,
+        };
+      }
+    } else if (params.db) {
+      dbArtifact = snapshotDirectSqlite(params.db, { hasHttpErrorExchange });
+    } else {
+      dbArtifact = {
+        verificationStatus: "not_queried",
+        counts: null,
+        provesNoPersistence: null,
+        orders: [],
+        orderItems: [],
+      };
+    }
 
     const manifestPath = join(this.bundleDir, "manifest.json");
     const httpPath = join(this.bundleDir, "http-exchanges.json");
@@ -450,6 +484,7 @@ export class EvidenceCollector {
       scenarios: this.scenarios,
       manifestStatus: manifestArtifact.status,
       httpExchangeCount: httpExchanges.length,
+      dbVerificationStatus: dbArtifact.verificationStatus,
       dbCounts: dbArtifact.counts,
       provesNoPersistence: dbArtifact.provesNoPersistence,
       files: fileNames,

@@ -47,7 +47,7 @@ afterEach(() => {
   }
 });
 
-describe("Fatia E1 — Empacotador de evidências (testes unitários 1–5)", () => {
+describe("Fatia E1 — Empacotador de evidências (testes unitários 1–6)", () => {
   it("1. slug determinístico, seguro para Windows e sem colisão entre testes do mesmo cenário", () => {
     const titleA = "1. sem_cupom: valida 201, tipos estritos (null real), GET e SELECT direto";
     const titleB = "8. listagem GET /orders e consulta inexistente GET /orders/:id (404)";
@@ -257,6 +257,7 @@ describe("Fatia E1 — Empacotador de evidências (testes unitários 1–5)", ()
       assert.equal(index.schemaVersion, EVIDENCE_SCHEMA_VERSION);
       assert.equal(index.status, "passed");
       assert.equal(index.manifestStatus, "resolved");
+      assert.equal(index.dbVerificationStatus, "verified");
       assert.equal(index.provesNoPersistence, false);
       assert.deepEqual(index.dbCounts, { orders: 1, orderItems: 1 });
       assert.equal(index.httpExchangeCount, 2);
@@ -271,6 +272,7 @@ describe("Fatia E1 — Empacotador de evidências (testes unitários 1–5)", ()
       assert.equal(exchanges[0]?.sequence, 1);
       assert.equal(exchanges[1]?.sequence, 2);
 
+      assert.equal(dbFile.verificationStatus, "verified");
       assert.deepEqual(dbFile.counts, { orders: 1, orderItems: 1 });
       assert.equal(dbFile.provesNoPersistence, false);
       assert.equal(dbFile.orders.length, 1);
@@ -358,9 +360,13 @@ describe("Fatia E1 — Empacotador de evidências (testes unitários 1–5)", ()
 
       const result = collector.finalize({ status: "passed", durationMs: 65, db });
 
+      const index = readJson<EvidenceIndexArtifact>(join(result.bundleDir, "evidence.json"));
       const manifestFile = readJson<ManifestArtifact>(join(result.bundleDir, "manifest.json"));
       const exchanges = readJson<HttpExchangeRecord[]>(join(result.bundleDir, "http-exchanges.json"));
       const dbFile = readJson<DbVerificationArtifact>(join(result.bundleDir, "db-verification.json"));
+
+      assert.equal(index.dbVerificationStatus, "verified");
+      assert.equal(index.provesNoPersistence, true);
 
       assert.equal(manifestFile.status, "rejected_by_resolver");
       if (manifestFile.status === "rejected_by_resolver") {
@@ -375,6 +381,7 @@ describe("Fatia E1 — Empacotador de evidências (testes unitários 1–5)", ()
         exchanges.map((ex) => ex.response.status),
         [404, 422],
       );
+      assert.equal(dbFile.verificationStatus, "verified");
       assert.deepEqual(dbFile.counts, { orders: 0, orderItems: 0 });
       assert.equal(dbFile.provesNoPersistence, true);
       assert.deepEqual(dbFile.orders, []);
@@ -409,11 +416,138 @@ describe("Fatia E1 — Empacotador de evidências (testes unitários 1–5)", ()
     assert.equal(index.status, "failed");
     assert.equal(index.manifestStatus, "not_applicable");
     assert.deepEqual(index.scenarios, []);
+    assert.equal(index.dbVerificationStatus, "not_queried");
+    assert.equal(index.dbCounts, null);
+    assert.equal(index.provesNoPersistence, null);
     assert.deepEqual(manifestFile, {
       status: "not_applicable",
       reason: "Teste de fronteira HTTP sem ScenarioDeclaration.",
     });
-    assert.equal(dbFile.provesNoPersistence, true);
-    assert.deepEqual(dbFile.counts, { orders: 0, orderItems: 0 });
+    assert.equal(dbFile.verificationStatus, "not_queried");
+    assert.equal(dbFile.counts, null);
+    assert.equal(dbFile.provesNoPersistence, null);
+    assert.deepEqual(dbFile.orders, []);
+    assert.deepEqual(dbFile.orderItems, []);
+  });
+
+  it("6. M3: provesNoPersistence exige consulta real ao SQLite e troca HTTP de erro (>= 400)", () => {
+    const outputRootDir = createTempDir("pw-e4-m3-");
+    const dbDir = createTempDir("pw-e4-m3-db-");
+    const db = openDatabase(join(dbDir, "orders.sqlite"));
+
+    try {
+      // Caso A: sem banco, mesmo com HTTP 422 registrado -> not_queried e nulls explícitos
+      const noDbCollector = new EvidenceCollector({
+        project: "api",
+        testTitle: "6a. sem banco com 422",
+        specFile: join(process.cwd(), "tests", "playwright", "orders-api-db.spec.ts"),
+        outputRootDir,
+      });
+      noDbCollector.recordHttpExchange({
+        source: "api_fixture",
+        request: {
+          method: "POST",
+          path: "/orders",
+          headers: { "content-type": "application/json" },
+          body: { couponCode: "DESC10" },
+        },
+        response: {
+          status: 422,
+          headers: { "content-type": "application/json" },
+          body: { error: { code: "COUPON_MIN_SUBTOTAL_NOT_MET", message: "Subtotal insuficiente." } },
+        },
+      });
+      const noDbResult = noDbCollector.finalize({ status: "passed", durationMs: 10 });
+      const noDbIndex = readJson<EvidenceIndexArtifact>(join(noDbResult.bundleDir, "evidence.json"));
+      const noDbFile = readJson<DbVerificationArtifact>(join(noDbResult.bundleDir, "db-verification.json"));
+
+      assert.equal(noDbFile.verificationStatus, "not_queried");
+      assert.equal(noDbFile.counts, null);
+      assert.equal(noDbFile.provesNoPersistence, null);
+      assert.equal(noDbIndex.dbVerificationStatus, "not_queried");
+      assert.equal(noDbIndex.dbCounts, null);
+      assert.equal(noDbIndex.provesNoPersistence, null);
+
+      // Caso B1: banco real vazio sem nenhuma troca HTTP -> verified, porém provesNoPersistence false
+      const emptyNoHttpCollector = new EvidenceCollector({
+        project: "api",
+        testTitle: "6b1. banco vazio sem http",
+        specFile: join(process.cwd(), "tests", "playwright", "orders-api-db.spec.ts"),
+        outputRootDir,
+      });
+      const emptyNoHttpResult = emptyNoHttpCollector.finalize({ status: "passed", durationMs: 10, db });
+      const emptyNoHttpFile = readJson<DbVerificationArtifact>(
+        join(emptyNoHttpResult.bundleDir, "db-verification.json"),
+      );
+      assert.equal(emptyNoHttpFile.verificationStatus, "verified");
+      assert.deepEqual(emptyNoHttpFile.counts, { orders: 0, orderItems: 0 });
+      assert.equal(emptyNoHttpFile.provesNoPersistence, false);
+
+      // Caso B2: banco real vazio com apenas HTTP 200 -> verified, porém provesNoPersistence false
+      const emptyOkHttpCollector = new EvidenceCollector({
+        project: "api",
+        testTitle: "6b2. banco vazio com http 200",
+        specFile: join(process.cwd(), "tests", "playwright", "orders-api-db.spec.ts"),
+        outputRootDir,
+      });
+      emptyOkHttpCollector.recordHttpExchange({
+        source: "api_fixture",
+        request: {
+          method: "GET",
+          path: "/orders",
+          headers: { accept: "application/json" },
+          body: null,
+        },
+        response: {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: { orders: [] },
+        },
+      });
+      const emptyOkHttpResult = emptyOkHttpCollector.finalize({ status: "passed", durationMs: 10, db });
+      const emptyOkHttpFile = readJson<DbVerificationArtifact>(
+        join(emptyOkHttpResult.bundleDir, "db-verification.json"),
+      );
+      assert.equal(emptyOkHttpFile.verificationStatus, "verified");
+      assert.deepEqual(emptyOkHttpFile.counts, { orders: 0, orderItems: 0 });
+      assert.equal(emptyOkHttpFile.provesNoPersistence, false);
+
+      // Caso C: banco real vazio com troca HTTP 422 -> verified e provesNoPersistence true
+      const emptyErrHttpCollector = new EvidenceCollector({
+        project: "api",
+        testTitle: "6c. banco vazio com http 422",
+        specFile: join(process.cwd(), "tests", "playwright", "orders-api-db.spec.ts"),
+        outputRootDir,
+      });
+      emptyErrHttpCollector.recordHttpExchange({
+        source: "api_fixture",
+        request: {
+          method: "POST",
+          path: "/orders",
+          headers: { "content-type": "application/json" },
+          body: { couponCode: "DESC10" },
+        },
+        response: {
+          status: 422,
+          headers: { "content-type": "application/json" },
+          body: { error: { code: "COUPON_MIN_SUBTOTAL_NOT_MET", message: "Subtotal insuficiente." } },
+        },
+      });
+      const emptyErrHttpResult = emptyErrHttpCollector.finalize({ status: "passed", durationMs: 10, db });
+      const emptyErrHttpIndex = readJson<EvidenceIndexArtifact>(
+        join(emptyErrHttpResult.bundleDir, "evidence.json"),
+      );
+      const emptyErrHttpFile = readJson<DbVerificationArtifact>(
+        join(emptyErrHttpResult.bundleDir, "db-verification.json"),
+      );
+      assert.equal(emptyErrHttpFile.verificationStatus, "verified");
+      assert.deepEqual(emptyErrHttpFile.counts, { orders: 0, orderItems: 0 });
+      assert.equal(emptyErrHttpFile.provesNoPersistence, true);
+      assert.equal(emptyErrHttpIndex.dbVerificationStatus, "verified");
+      assert.deepEqual(emptyErrHttpIndex.dbCounts, { orders: 0, orderItems: 0 });
+      assert.equal(emptyErrHttpIndex.provesNoPersistence, true);
+    } finally {
+      db.close();
+    }
   });
 });

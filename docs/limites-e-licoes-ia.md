@@ -26,6 +26,10 @@ Este documento registra o que este projeto **não** representa ou suporta e as l
 - Sem edição, pagamento posterior ou cancelamento de pedido.
 - Sem migrações versionadas de schema SQLite.
 - Sem build/bundling de frontend, responsividade avançada ou testes em múltiplos navegadores (apenas Chromium headless).
+- Workflow `.github/workflows/ci.yml` referencia actions por tag major (`@v6`/`@v7`), sem pin por commit SHA completo.
+- `npm run test:all` executa as camadas Playwright/E2E duas vezes (~2× de custo nessas camadas) porque `test:evidence` reexecuta o Playwright em diretório isolado.
+- `test-results/evidence/` limpa apenas a pasta do próprio teste ao iniciar; não há limpeza global automática local para pastas de testes renomeados ou removidos.
+- A verificação automatizada de higiene (allowlist de headers e ausência de caminhos pessoais) cobre os 4 arquivos JSON do pacote, sem varredura automática de conteúdo interno de PNGs ou traces `.zip`.
 
 ## Lições práticas de uso de IA neste projeto
 
@@ -42,12 +46,15 @@ As lições abaixo vêm diretamente da forma como este repositório foi constru�
    - entrada malformada na URL (`A1`: `GET /orders/%` retornando `400 INVALID_ORDER_ID` em vez de `500`);
    - payloads com tipos inválidos (`M6` na API: `null`, array, número como string, decimal em inteiro).
 7. **Reutilizar uma fonte única de regra:** extrair `applyCouponDiscount` para ser usada tanto pelo resolver quanto pela API evitou divergência entre o manifesto esperado e o valor realmente persistido.
-8. **Alocar modelo por papel, não por hábito:** modelos econômicos constroem bem em fatias pequenas, guiadas por critério claro e checkpoint; modelos mais fortes entregam mais valor em revisão independente e decisões difíceis de desenho ou risco. O custo real se mede por resultado aceito sem retrabalho, não por prompt isolado.
+
+### Observação prática do autor (alocação de modelo)
+
+Como observação de condução das sessões — **sem evidência direta registrada no código ou histórico Git** — modelos econômicos tendem a funcionar bem em fatias pequenas, guiadas por critério claro e checkpoint, enquanto modelos mais fortes agregam mais valor em revisão independente e decisões difíceis de desenho ou risco. Nessa visão, o custo real se mede por resultado aceito sem retrabalho, não por prompt isolado.
 
 ## Referências relacionadas
 
 - [arquitetura.md](./arquitetura.md) — visão geral e fronteiras.
 - [decisoes.md](./decisoes.md) — registro das decisões técnicas.
 - [fluxo-de-massa-e-resolver.md](./fluxo-de-massa-e-resolver.md) — regras e placeholders do resolver.
-- [playwright-e-testes.md](./playwright-e-testes.md) — cobertura atual dos 67 testes.
+- [playwright-e-testes.md](./playwright-e-testes.md) — cobertura atual dos 69 testes.
 - [operacao-local.md](./operacao-local.md) — pré-requisitos e avisos de execução.

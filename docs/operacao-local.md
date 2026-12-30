@@ -6,7 +6,7 @@ Este documento reúne pré-requisitos, scripts, execução manual e avisos conhe
 
 - **Node.js `>= 22.13.0`** (definido em `engines.node` no [package.json](../package.json); testado com `v22.15.0`).
 - **Windows PowerShell:** use `npm.cmd` e `npx.cmd` porque a `ExecutionPolicy` pode bloquear scripts `.ps1`.
-- **Chromium do Playwright:** necessário apenas para os testes E2E (`test:e2e` e `test:all`). Os testes unitários, de API/banco e Playwright `api` não precisam de navegador.
+- **Chromium do Playwright:** necessário para `test:e2e`, `test:evidence` e `test:all` (`test:evidence` reexecuta Playwright `api` + `e2e` e um cenário controlado de falha E2E). Os testes unitários, de API/banco e Playwright `api` não precisam de navegador.
 
 ## Instalação inicial
 
@@ -29,13 +29,13 @@ Execute todos os comandos a partir da raiz do repositório. Os arquivos [start.t
 | `npm.cmd run typecheck` | `tsc --noEmit` (checagem estrita de tipos). |
 | `npm.cmd run build` | `tsc` (compila TypeScript para `dist/`). |
 | `npm.cmd start` | Compila e sobe API + tela em `http://127.0.0.1:3000`. |
-| `npm.cmd run test:unit` | Compila e roda os 27 testes unitários (`node:test`), incluindo o empacotador de evidências. |
+| `npm.cmd run test:unit` | Compila e roda os 28 testes unitários (`node:test`), incluindo o empacotador de evidências. |
 | `npm.cmd run test:api` | Compila e roda os 22 testes de SQLite, API e integração (`node:test`). |
-| `npm.cmd test` | Compila e roda os 49 testes `node:test` (`unit` + `api`). |
+| `npm.cmd test` | Compila e roda os 50 testes `node:test` (`unit` + `api`). |
 | `npm.cmd run test:pw` | Compila e roda os 8 testes Playwright de API + SQLite (`--project=api`, sem navegador). |
 | `npm.cmd run test:e2e` | Compila e roda os 6 testes Playwright E2E (`--project=e2e`, Chromium headless). |
-| `npm.cmd run test:evidence` | Compila e roda os 4 testes integrados autocontidos dos pacotes de evidência (`node:test`). |
-| `npm.cmd run test:all` | Compila e roda os 67 testes (49 `node:test` + 8 Playwright `api` + 6 Playwright `e2e` + 4 integrados de evidência). |
+| `npm.cmd run test:evidence` | Compila e roda os 5 testes integrados de evidência (`node:test`); **reexecuta Playwright (`api` + `e2e`) e um cenário controlado de falha E2E (exige Chromium)** com saída e `PLAYWRIGHT_HTML_REPORT` isolados em `os.tmpdir()`. |
+| `npm.cmd run test:all` | Compila e roda os 69 testes (50 `node:test` + 8 Playwright `api` + 6 Playwright `e2e` + 5 integrados de evidência). **Custa cerca de 2× nas partes Playwright/E2E** porque `test:evidence` reexecuta o Playwright. |
 | `npm.cmd run manifest:sample` | Compila e gera `test-results/manifesto-exemplo.json`. |
 
 ## Subir API e tela localmente (`scripts/start.ts`)
@@ -71,12 +71,13 @@ O arquivo [.gitignore](../.gitignore) ignora: `node_modules/`, `dist/`, `test-re
 ## Avisos conhecidos
 
 - **`ExperimentalWarning` do `node:sqlite`:** ao rodar testes, `start` ou scripts que abrem o SQLite nativo do Node `22.13+`, o runtime exibe aviso de recurso experimental no console. Isso é esperado neste projeto.
-- **Execução de `test:e2e` sem Chromium:** falha indicando navegador ausente até que `npx.cmd playwright install chromium` seja executado.
+- **Execução de `test:e2e`, `test:evidence` ou `test:all` sem Chromium:** falha indicando navegador ausente até que `npx.cmd playwright install chromium` seja executado.
+- **Execução dupla de Playwright em `test:all`:** por incluir `test:evidence`, `test:all` executa as camadas Playwright/E2E duas vezes (~2× de custo nessas camadas).
 - **Execução fora da raiz:** pode falhar ao abrir `config/catalog.json` ou `src/web/index.html` por depender de `process.cwd()`.
 
 ## Referências relacionadas
 
-- [playwright-e-testes.md](./playwright-e-testes.md) — o que cada comando de teste valida.
+- [playwright-e-testes.md](./playwright-e-testes.md) — o que cada comando de teste valida, evidências e pipeline de CI.
 - [sqlite.md](./sqlite.md) — arquivo `local-orders.sqlite` e bancos temporários dos testes.
 - [api.md](./api.md) — rotas disponíveis quando o servidor sobe.
 - [tela.md](./tela.md) — interface acessada em `http://127.0.0.1:3000`.

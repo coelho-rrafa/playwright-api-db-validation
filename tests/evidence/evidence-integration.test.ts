@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -81,17 +89,42 @@ function assertNoPersonalPaths(bundle: LoadedBundle): void {
   }
 }
 
+interface FileFingerprint {
+  exists: boolean;
+  mtimeMs: number | null;
+  size: number | null;
+}
+
+function captureFileFingerprint(filePath: string): FileFingerprint {
+  if (!existsSync(filePath)) {
+    return { exists: false, mtimeMs: null, size: null };
+  }
+  const stat = statSync(filePath);
+  return {
+    exists: true,
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+  };
+}
+
 let tmpRoot = "";
 let evidenceDir = "";
+let htmlReportDir = "";
+let mainHtmlReportPath = "";
+let mainHtmlReportBefore: FileFingerprint = { exists: false, mtimeMs: null, size: null };
 let apiBundles: LoadedBundle[] = [];
 let e2eBundles: LoadedBundle[] = [];
 
-describe("Fatia E1 — Pacotes de evidência gerados pelo Playwright (testes integrados 6–9)", () => {
+describe("Fatia E1/E4 — Pacotes de evidência gerados pelo Playwright (testes integrados 6–10)", () => {
   before(() => {
     tmpRoot = mkdtempSync(join(tmpdir(), "pw-e1-integration-"));
     evidenceDir = join(tmpRoot, "evidence");
+    htmlReportDir = join(tmpRoot, "html-report");
     const artifactsDir = join(tmpRoot, "artifacts");
     const playwrightCli = resolve(process.cwd(), "node_modules", "@playwright", "test", "cli.js");
+
+    mainHtmlReportPath = resolve(process.cwd(), "test-results", "playwright-report", "index.html");
+    mainHtmlReportBefore = captureFileFingerprint(mainHtmlReportPath);
 
     execFileSync(
       process.execPath,
@@ -101,6 +134,7 @@ describe("Fatia E1 — Pacotes de evidência gerados pelo Playwright (testes int
         env: {
           ...process.env,
           EVIDENCE_OUTPUT_DIR: evidenceDir,
+          PLAYWRIGHT_HTML_REPORT: htmlReportDir,
         },
         stdio: "pipe",
       },
@@ -141,6 +175,9 @@ describe("Fatia E1 — Pacotes de evidência gerados pelo Playwright (testes int
         bundle.entries.some((name) => name.endsWith(".png")),
         false,
       );
+      assert.equal(bundle.db.verificationStatus, "verified");
+      assert.equal(bundle.index.dbVerificationStatus, "verified");
+      assert.ok(bundle.db.counts);
       assert.equal(bundle.db.counts.orders, 1);
       assert.equal(bundle.db.provesNoPersistence, false);
       assert.ok(bundle.httpExchanges.every((ex) => ex.source === "api_fixture"));
@@ -197,6 +234,8 @@ describe("Fatia E1 — Pacotes de evidência gerados pelo Playwright (testes int
         bundle.entries.some((name) => name.endsWith(".png")),
         false,
       );
+      assert.equal(bundle.db.verificationStatus, "verified");
+      assert.equal(bundle.index.dbVerificationStatus, "verified");
       assert.deepEqual(bundle.db.counts, { orders: 0, orderItems: 0 });
       assert.equal(bundle.db.provesNoPersistence, true);
       assert.deepEqual(bundle.db.orders, []);
@@ -215,6 +254,9 @@ describe("Fatia E1 — Pacotes de evidência gerados pelo Playwright (testes int
       assert.equal(bundle.index.project, "e2e");
       assert.equal(bundle.index.status, "passed");
       assert.equal(bundle.manifest.status, "resolved");
+      assert.equal(bundle.db.verificationStatus, "verified");
+      assert.equal(bundle.index.dbVerificationStatus, "verified");
+      assert.ok(bundle.db.counts);
       assert.equal(bundle.db.counts.orders, 1);
       assert.equal(bundle.db.provesNoPersistence, false);
       assert.ok(bundle.entries.includes("ui-final.png"));
@@ -282,11 +324,97 @@ describe("Fatia E1 — Pacotes de evidência gerados pelo Playwright (testes int
           `rota não esperada em http-exchanges.json: ${ex.request.path}`,
         );
       }
+      assert.equal(bundle.db.verificationStatus, "verified");
+      assert.equal(bundle.index.dbVerificationStatus, "verified");
       assert.deepEqual(bundle.db.counts, { orders: 0, orderItems: 0 });
       assert.equal(bundle.db.provesNoPersistence, true);
       assert.deepEqual(bundle.db.orders, []);
       assert.deepEqual(bundle.db.orderItems, []);
       assertNoPersonalPaths(bundle);
     }
+  });
+
+  it("10. M1/M4: falha controlada E2E gera pacote com status failed sem alterar relatório HTML principal", () => {
+    const failEvidenceDir = join(tmpRoot, "evidence-failure");
+    const failArtifactsDir = join(tmpRoot, "artifacts-failure");
+    const failHtmlReportDir = join(tmpRoot, "html-report-failure");
+    const failConfigPath = join(tmpRoot, "playwright.failure-check.config.mjs");
+    const playwrightCli = resolve(process.cwd(), "node_modules", "@playwright", "test", "cli.js");
+    const evidenceTestDir = resolve(process.cwd(), "tests", "evidence");
+
+    writeFileSync(
+      failConfigPath,
+      [
+        `export default {`,
+        `  testDir: ${JSON.stringify(evidenceTestDir)},`,
+        `  testMatch: /controlled-failure\\.spec\\.ts/,`,
+        `  workers: 1,`,
+        `  retries: 0,`,
+        `  projects: [`,
+        `    {`,
+        `      name: "e2e",`,
+        `      use: { browserName: "chromium", headless: true },`,
+        `    },`,
+        `  ],`,
+        `};`,
+        ``,
+      ].join("\n"),
+      "utf8",
+    );
+
+    let failedAsExpected = false;
+    try {
+      execFileSync(
+        process.execPath,
+        [playwrightCli, "test", "--config", failConfigPath, "--reporter=list", "--output", failArtifactsDir],
+        {
+          cwd: process.cwd(),
+          env: {
+            ...process.env,
+            EVIDENCE_OUTPUT_DIR: failEvidenceDir,
+            PLAYWRIGHT_HTML_REPORT: failHtmlReportDir,
+          },
+          stdio: "pipe",
+        },
+      );
+    } catch (err) {
+      const execErr = err as { status?: number };
+      failedAsExpected = typeof execErr.status === "number" && execErr.status !== 0;
+    }
+
+    assert.equal(failedAsExpected, true, "a execução controlada de falha deveria retornar exit code != 0");
+
+    const failureBundles = loadBundles(join(failEvidenceDir, "e2e"));
+    assert.equal(failureBundles.length, 1);
+
+    const bundle = failureBundles[0]!;
+    assert.equal(bundle.index.project, "e2e");
+    assert.equal(bundle.index.status, "failed");
+    assert.equal(bundle.index.manifestStatus, "resolved");
+    assert.equal(bundle.manifest.status, "resolved");
+    assert.equal(bundle.index.dbVerificationStatus, "verified");
+    assert.equal(bundle.db.verificationStatus, "verified");
+    assert.deepEqual(bundle.db.counts, { orders: 1, orderItems: 1 });
+    assert.equal(bundle.db.provesNoPersistence, false);
+
+    assert.ok(bundle.httpExchanges.length >= 1);
+    for (const ex of bundle.httpExchanges) {
+      assert.ok(
+        ex.request.path === "/orders" || ex.request.path.startsWith("/orders/"),
+        `rota não esperada em http-exchanges.json: ${ex.request.path}`,
+      );
+    }
+    const postExchange = bundle.httpExchanges.find((ex) => ex.request.method === "POST");
+    assert.ok(postExchange);
+    assert.equal(postExchange.source, "browser_ui");
+    assert.equal(postExchange.response.status, 201);
+
+    assert.ok(bundle.entries.includes("ui-final.png"));
+    assertValidPng(join(bundle.dir, "ui-final.png"));
+    assertNoPersonalPaths(bundle);
+
+    // M1: relatório HTML principal da execução anterior não pode ser criado nem modificado
+    const mainHtmlReportAfter = captureFileFingerprint(mainHtmlReportPath);
+    assert.deepEqual(mainHtmlReportAfter, mainHtmlReportBefore);
   });
 });
