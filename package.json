@@ -10,7 +10,8 @@
     "test": "tsc && node --test dist/tests/unit/*.test.js dist/tests/api/*.test.js",
     "test:unit": "tsc && node --test dist/tests/unit/*.test.js",
     "test:api": "tsc && node --test dist/tests/api/*.test.js",
-    "test:pw": "tsc && playwright test",
+    "test:pw": "tsc && playwright test --project=api",
+    "test:e2e": "tsc && playwright test --project=e2e",
     "test:all": "tsc && node --test dist/tests/unit/*.test.js dist/tests/api/*.test.js && playwright test",
     "manifest:sample": "tsc && node dist/scripts/generate-sample-manifest.js"
   },

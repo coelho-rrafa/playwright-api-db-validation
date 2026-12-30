@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pedidos com desconto — Prova sintética</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        --bg: #f6f7f9;
+        --card: #ffffff;
+        --border: #d7dce2;
+        --text: #1c2430;
+        --muted: #5a6678;
+        --primary: #1f5eff;
+        --primary-hover: #1749cc;
+        --success-bg: #eef8f1;
+        --success-border: #8bc99f;
+        --error-bg: #fdf1f1;
+        --error-border: #e19999;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 24px 16px;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        display: grid;
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 20px;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 1.4rem;
+      }
+
+      h2 {
+        margin: 0 0 12px;
+        font-size: 1.1rem;
+      }
+
+      p.subtitle {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.92rem;
+      }
+
+      form {
+        display: grid;
+        gap: 14px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+
+      label {
+        display: grid;
+        gap: 4px;
+        font-size: 0.88rem;
+        font-weight: 600;
+      }
+
+      input,
+      select,
+      button {
+        font: inherit;
+        border-radius: 6px;
+      }
+
+      input,
+      select {
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        background: #fff;
+        color: var(--text);
+        font-weight: 400;
+      }
+
+      .hint {
+        color: var(--muted);
+        font-size: 0.78rem;
+        font-weight: 400;
+      }
+
+      fieldset {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+
+      legend {
+        font-weight: 600;
+        font-size: 0.9rem;
+        padding: 0 6px;
+      }
+
+      .item-row {
+        display: grid;
+        grid-template-columns: 2fr 1fr 1.4fr auto;
+        gap: 10px;
+        align-items: end;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      button {
+        padding: 9px 14px;
+        border: 1px solid var(--border);
+        background: #fff;
+        color: var(--text);
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      button[type="submit"] {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+
+      button[type="submit"]:hover {
+        background: var(--primary-hover);
+      }
+
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .panel-success {
+        background: var(--success-bg);
+        border-color: var(--success-border);
+      }
+
+      .panel-error {
+        background: var(--error-bg);
+        border-color: var(--error-border);
+      }
+
+      dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: minmax(170px, auto) 1fr;
+        gap: 6px 12px;
+        font-size: 0.92rem;
+      }
+
+      dt {
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      dd {
+        margin: 0;
+      }
+
+      ul.result-items {
+        margin: 12px 0 0;
+        padding-left: 20px;
+        display: grid;
+        gap: 4px;
+        font-size: 0.9rem;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="card">
+        <h1>Criar pedido com desconto</h1>
+        <p class="subtitle">
+          Interface sintética mínima conectada à API local (<code>POST /orders</code>). Sem
+          conhecimento de cenário, variante, seed ou manifesto.
+        </p>
+      </header>
+
+      <section class="card">
+        <form id="order-form" data-ready="false" novalidate>
+          <div class="grid-2">
+            <label for="customer-select">
+              Cliente
+              <select id="customer-select" data-testid="customer-select" required></select>
+            </label>
+
+            <label for="payment-select">
+              Forma de pagamento
+              <select id="payment-select" data-testid="payment-select" required></select>
+            </label>
+          </div>
+
+          <fieldset>
+            <legend>Itens do pedido</legend>
+            <div id="items-list" data-testid="items-list"></div>
+            <div>
+              <button type="button" id="add-item" data-testid="add-item">Adicionar item</button>
+            </div>
+          </fieldset>
+
+          <div class="grid-2">
+            <label for="coupon-input">
+              Cupom (opcional)
+              <input
+                id="coupon-input"
+                data-testid="coupon-input"
+                type="text"
+                placeholder="Ex.: DESC10"
+                autocomplete="off"
+              />
+            </label>
+
+            <label for="reference-date-input">
+              Data de referência
+              <input
+                id="reference-date-input"
+                data-testid="reference-date-input"
+                type="date"
+                required
+              />
+            </label>
+          </div>
+
+          <div class="actions">
+            <button type="submit" id="submit-order" data-testid="submit-order">Criar pedido</button>
+            <button type="button" id="reset-form" data-testid="reset-form">Limpar</button>
+          </div>
+        </form>
+      </section>
+
+      <section
+        id="order-result"
+        data-testid="order-result"
+        class="card panel-success"
+        role="status"
+        hidden
+      >
+        <h2>Pedido criado</h2>
+        <dl>
+          <dt>ID do pedido</dt>
+          <dd data-testid="result-id"></dd>
+          <dt>Status</dt>
+          <dd data-testid="result-status"></dd>
+          <dt>Cliente</dt>
+          <dd data-testid="result-customer"></dd>
+          <dt>Pagamento</dt>
+          <dd data-testid="result-payment"></dd>
+          <dt>Cupom</dt>
+          <dd data-testid="result-coupon"></dd>
+          <dt>Subtotal</dt>
+          <dd data-testid="result-subtotal"></dd>
+          <dt>Desconto</dt>
+          <dd data-testid="result-discount"></dd>
+          <dt>Total</dt>
+          <dd data-testid="result-total"></dd>
+          <dt>Política de arredondamento</dt>
+          <dd data-testid="result-rounding"></dd>
+          <dt>Teto aplicado</dt>
+          <dd data-testid="result-cap-applied"></dd>
+        </dl>
+        <ul id="result-items" data-testid="result-items" class="result-items"></ul>
+      </section>
+
+      <section
+        id="order-error"
+        data-testid="order-error"
+        class="card panel-error"
+        role="alert"
+        hidden
+      >
+        <h2>Não foi possível criar o pedido</h2>
+        <dl>
+          <dt>Código</dt>
+          <dd data-testid="error-code"></dd>
+          <dt>Mensagem</dt>
+          <dd data-testid="error-message"></dd>
+        </dl>
+      </section>
+    </main>
+
+    <script type="module">
+      const form = document.getElementById("order-form");
+      const customerSelect = document.getElementById("customer-select");
+      const paymentSelect = document.getElementById("payment-select");
+      const itemsList = document.getElementById("items-list");
+      const addItemButton = document.getElementById("add-item");
+      const resetButton = document.getElementById("reset-form");
+      const couponInput = document.getElementById("coupon-input");
+      const referenceDateInput = document.getElementById("reference-date-input");
+
+      const resultPanel = document.getElementById("order-result");
+      const errorPanel = document.getElementById("order-error");
+      const resultItemsList = document.getElementById("result-items");
+
+      let catalog = null;
+
+      function formatCents(cents) {
+        const formatted = (cents / 100).toFixed(2).replace(".", ",");
+        return `${cents} centavos (R$ ${formatted})`;
+      }
+
+      function setText(testId, value) {
+        const el = document.querySelector(`[data-testid="${testId}"]`);
+        if (el) {
+          el.textContent = value;
+        }
+      }
+
+      function hideFeedback() {
+        resultPanel.hidden = true;
+        errorPanel.hidden = true;
+      }
+
+      function updateRemoveButtons() {
+        const rows = itemsList.querySelectorAll('[data-testid="item-row"]');
+        rows.forEach((row) => {
+          const btn = row.querySelector('[data-testid="remove-item"]');
+          if (btn) {
+            btn.disabled = rows.length <= 1;
+          }
+        });
+      }
+
+      function createItemRow() {
+        const row = document.createElement("div");
+        row.className = "item-row";
+        row.dataset.testid = "item-row";
+
+        const productLabel = document.createElement("label");
+        productLabel.textContent = "Produto";
+        const productSelect = document.createElement("select");
+        productSelect.dataset.testid = "item-product";
+        for (const product of catalog.products) {
+          const option = document.createElement("option");
+          option.value = product.id;
+          option.textContent = `${product.name} (${product.id})`;
+          productSelect.appendChild(option);
+        }
+        productLabel.appendChild(productSelect);
+
+        const qtyLabel = document.createElement("label");
+        qtyLabel.textContent = "Quantidade";
+        const qtyInput = document.createElement("input");
+        qtyInput.type = "number";
+        qtyInput.value = "1";
+        qtyInput.step = "1";
+        qtyInput.dataset.testid = "item-quantity";
+        qtyLabel.appendChild(qtyInput);
+
+        const priceLabel = document.createElement("label");
+        priceLabel.textContent = "Preço unitário (centavos, opcional)";
+        const priceInput = document.createElement("input");
+        priceInput.type = "number";
+        priceInput.step = "1";
+        priceInput.placeholder = "Placeholder sintético";
+        priceInput.dataset.testid = "item-unit-price";
+        priceLabel.appendChild(priceInput);
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.textContent = "Remover";
+        removeBtn.dataset.testid = "remove-item";
+        removeBtn.addEventListener("click", () => {
+          row.remove();
+          updateRemoveButtons();
+        });
+
+        row.append(productLabel, qtyLabel, priceLabel, removeBtn);
+        itemsList.appendChild(row);
+        updateRemoveButtons();
+      }
+
+      function resetForm() {
+        if (!catalog) return;
+        customerSelect.value = catalog.customers[0]?.id ?? "";
+        paymentSelect.value = catalog.defaults.paymentMethod;
+        couponInput.value = "";
+        referenceDateInput.value = catalog.defaults.referenceDate;
+        itemsList.innerHTML = "";
+        createItemRow();
+        hideFeedback();
+      }
+
+      function showOrderResult(order) {
+        errorPanel.hidden = true;
+        resultPanel.hidden = false;
+
+        setText("result-id", order.id);
+        setText("result-status", order.status);
+        setText("result-customer", order.customerId);
+        setText("result-payment", order.paymentMethod);
+        setText("result-coupon", order.couponCode === null ? "Sem cupom" : order.couponCode);
+        setText("result-subtotal", formatCents(order.subtotalCents));
+        setText("result-discount", formatCents(order.discountCents));
+        setText("result-total", formatCents(order.totalCents));
+        setText(
+          "result-rounding",
+          `${order.roundingPolicy.formula} — ${order.roundingPolicy.status}`,
+        );
+        setText(
+          "result-cap-applied",
+          order.discountMeta === null
+            ? "Não aplicável"
+            : order.discountMeta.capApplied
+              ? "Sim"
+              : "Não",
+        );
+
+        resultItemsList.innerHTML = "";
+        for (const item of order.items) {
+          const li = document.createElement("li");
+          li.textContent = `${item.productId} — ${item.productName} × ${item.quantity} (${formatCents(item.unitPriceCents)} cada = ${formatCents(item.lineTotalCents)})`;
+          resultItemsList.appendChild(li);
+        }
+      }
+
+      function showError(code, message) {
+        resultPanel.hidden = true;
+        errorPanel.hidden = false;
+        setText("error-code", code);
+        setText("error-message", message);
+      }
+
+      addItemButton.addEventListener("click", () => {
+        createItemRow();
+      });
+
+      resetButton.addEventListener("click", () => {
+        resetForm();
+      });
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        hideFeedback();
+
+        const rows = Array.from(itemsList.querySelectorAll('[data-testid="item-row"]'));
+        const items = rows.map((row) => {
+          const productId = row.querySelector('[data-testid="item-product"]').value;
+          const rawQty = row.querySelector('[data-testid="item-quantity"]').value.trim();
+          const rawPrice = row.querySelector('[data-testid="item-unit-price"]').value.trim();
+
+          const item = {
+            productId,
+            quantity: rawQty === "" ? NaN : Number(rawQty),
+          };
+          if (rawPrice !== "") {
+            item.unitPriceCents = Number(rawPrice);
+          }
+          return item;
+        });
+
+        const rawCoupon = couponInput.value.trim();
+        const payload = {
+          customerId: customerSelect.value,
+          items,
+          couponCode: rawCoupon === "" ? null : rawCoupon,
+          paymentMethod: paymentSelect.value,
+          referenceDate: referenceDateInput.value,
+        };
+
+        try {
+          const res = await fetch("/orders", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const body = await res.json();
+          if (res.ok) {
+            showOrderResult(body);
+          } else {
+            showError(body?.error?.code ?? "HTTP_ERROR", body?.error?.message ?? "Erro inesperado.");
+          }
+        } catch (err) {
+          showError("NETWORK_ERROR", err instanceof Error ? err.message : "Falha de rede.");
+        }
+      });
+
+      async function init() {
+        const res = await fetch("/catalog");
+        if (!res.ok) {
+          showError("CATALOG_ERROR", "Não foi possível carregar opções do catálogo.");
+          return;
+        }
+        catalog = await res.json();
+
+        customerSelect.innerHTML = "";
+        for (const customer of catalog.customers) {
+          const option = document.createElement("option");
+          option.value = customer.id;
+          option.textContent = `${customer.name} (${customer.id})`;
+          customerSelect.appendChild(option);
+        }
+
+        paymentSelect.innerHTML = "";
+        for (const method of catalog.paymentMethods) {
+          const option = document.createElement("option");
+          option.value = method.id;
+          option.textContent = `${method.label} (${method.id})`;
+          paymentSelect.appendChild(option);
+        }
+
+        resetForm();
+        form.dataset.ready = "true";
+      }
+
+      init().catch((err) => {
+        showError("INIT_ERROR", err instanceof Error ? err.message : "Erro ao inicializar página.");
+      });
+    </script>
+  </body>
+</html>

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { resolve } from "node:path";
 import type { OrderRecord, OrderRepository } from "../db/index.js";
 import { ResolverError, type Catalog, type ResolverErrorCode } from "../resolver/index.js";
 import { validateAndPriceOrder } from "./pricing.js";
@@ -10,6 +12,7 @@ export interface ApiServerOptions {
   repository: OrderRepository;
   clock?: () => string;
   idGenerator?: () => string;
+  webIndexPath?: string;
 }
 
 const NOT_FOUND_CODES = new Set<ResolverErrorCode>([
@@ -88,12 +91,35 @@ function toOrderResponse(record: OrderRecord): OrderResponse {
 export function createApiServer(options: ApiServerOptions): Server {
   const clock = options.clock ?? (() => new Date().toISOString());
   const idGenerator = options.idGenerator ?? (() => `ord_${randomUUID()}`);
+  const webIndexPath =
+    options.webIndexPath ?? resolve(process.cwd(), "src", "web", "index.html");
 
   return createServer(async (req, res) => {
     try {
       const method = req.method ?? "GET";
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const pathname = url.pathname;
+
+      if (method === "GET" && (pathname === "/" || pathname === "/index.html")) {
+        const html = readFileSync(webIndexPath, "utf8");
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "content-length": Buffer.byteLength(html),
+        });
+        res.end(html);
+        return;
+      }
+
+      if (method === "GET" && pathname === "/catalog") {
+        sendJson(res, 200, {
+          customers: options.catalog.customers,
+          products: options.catalog.products,
+          paymentMethods: options.catalog.paymentMethods,
+          defaults: options.catalog.defaults,
+          ranges: options.catalog.ranges,
+        });
+        return;
+      }
 
       if (method === "GET" && pathname === "/health") {
         sendJson(res, 200, { status: "ok" });
