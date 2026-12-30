@@ -53,7 +53,7 @@ npm.cmd install
 # 2. Instalar somente o Chromium (necessário para test:e2e, test:evidence e test:all)
 npx.cmd playwright install chromium
 
-# 3. Rodar a suíte completa (79 testes; reexecuta Playwright/E2E em test:evidence, ~2x nessas camadas)
+# 3. Rodar a suíte completa (82 testes; reexecuta Playwright/E2E em test:evidence, ~2x nessas camadas)
 npm.cmd run test:all
 
 # (Opcional) Gerar relatório HTML estático em test-results/evidence/index.html
@@ -79,15 +79,15 @@ playwright-api-db-validation/
 │   ├── api/                         # API HTTP local (6 rotas: /, /catalog, /health, /orders, /orders/:id e POST /orders)
 │   └── web/index.html               # Tela mínima HTML/CSS/JS vanilla
 ├── scripts/                         # Subida local (start.ts), manifesto de exemplo e relatório HTML de evidências
-├── tests/                           # unit (36), api (22), playwright (8), e2e (6) e evidence (7)
+├── tests/                           # unit (39), api (22), playwright (8), e2e (6) e evidence (7)
 ├── docs/                            # Documentação completa e registros históricos por fatia
 ├── playwright.config.ts             # Projetos separados: api e e2e
 └── test-results/                    # Artefatos locais, pacotes e relatório HTML (evidence/index.html) e playwright-report/ (gitignored)
 ```
 
-## O que os 79 testes provam
+## O que os 82 testes provam
 
-- **36 unitários (`tests/unit/`):** catálogo, sobrescritas, 5 variantes, determinismo por `seed`, datas impossíveis de calendário, limites exatos, empacotador/sanitizador de evidências (6) e gerador HTML estático de relatório de evidências (8).
+- **39 unitários (`tests/unit/`):** catálogo, sobrescritas, 5 variantes, determinismo por `seed`, datas impossíveis de calendário, limites exatos, empacotador/sanitizador de evidências (6) e gerador HTML estático de relatório de evidências (11, incluindo CSP, coerção/escape e formato interno inválido).
 - **22 API e banco (`tests/api/`):** `CHECK`, `FOREIGN KEY`, rollback, contratos e erros (`400`/`404`/`422`), `GET /orders/%`, tipos inválidos e integração resolver → API → banco.
 - **8 Playwright `api` (`tests/playwright/`):** `APIRequestContext` com contrato/tipos estritos (`null` real), `SELECT` direto no SQLite e pacote de evidência por cenário em `test-results/evidence/api/`.
 - **6 Playwright `e2e` (`tests/e2e/`):** Chromium headless validando UI, API e `SELECT` direto no SQLite para as 5 variantes + botão **Limpar**, com pacote de evidência e screenshots (`ui-final.png` inclusive no sucesso) em `test-results/evidence/e2e/`.
@@ -112,7 +112,7 @@ Lista completa de limites e lições de uso de IA em [docs/limites-e-licoes-ia.m
 4. [docs/api.md](./docs/api.md) — contrato HTTP das 6 rotas, payloads e tabela de status/códigos de erro.
 5. [docs/sqlite.md](./docs/sqlite.md) — schema de `orders` e `order_items`, constraints, transação e `SELECT` direto.
 6. [docs/tela.md](./docs/tela.md) — tela vanilla, `GET /catalog`, `data-ready`, `data-testid` e isolamento.
-7. [docs/playwright-e-testes.md](./docs/playwright-e-testes.md) — organização dos 79 testes, projetos `api`/`e2e`, fixtures, pacote e relatório HTML de evidências e pipeline de CI.
+7. [docs/playwright-e-testes.md](./docs/playwright-e-testes.md) — organização dos 82 testes, projetos `api`/`e2e`, fixtures, pacote e relatório HTML de evidências e pipeline de CI.
 8. [docs/decisoes.md](./docs/decisoes.md) — registro curto das decisões técnicas por fatia.
 9. [docs/limites-e-licoes-ia.md](./docs/limites-e-licoes-ia.md) — limites honestos do escopo sintético e lições práticas de uso de IA.
 

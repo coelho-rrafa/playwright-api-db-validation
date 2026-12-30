@@ -20,19 +20,19 @@ const REQUIRED_JSON_FILES = [
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const MAX_BODY_CHARS = 8000;
 
-const SENSITIVE_KEY_NAMES = new Set([
+const SENSITIVE_KEY_SUBSTRINGS = [
   "password",
   "passwd",
   "secret",
   "token",
-  "accesstoken",
-  "refreshtoken",
   "apikey",
+  "privatekey",
   "authorization",
   "cookie",
-  "setcookie",
-  "xapikey",
-]);
+  "credential",
+  "sessionid",
+  "bearer",
+] as const;
 
 const KNOWN_STATUSES = new Set<EvidenceTestStatus>([
   "passed",
@@ -161,7 +161,7 @@ export function scrubPersonalPaths(text: string, extraDirs: string[] = []): stri
 
 function isSensitiveKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[_-]/g, "");
-  return SENSITIVE_KEY_NAMES.has(normalized);
+  return SENSITIVE_KEY_SUBSTRINGS.some((fragment) => normalized.includes(fragment));
 }
 
 export function redactSensitiveValue(value: unknown, extraDirs: string[] = []): unknown {
@@ -222,6 +222,17 @@ function readJsonChecked(
   }
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isPlainHeaders(value: unknown): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  return isRecord(value);
+}
+
 function validateIndex(value: unknown): value is EvidenceIndexArtifact {
   if (!isRecord(value)) {
     return false;
@@ -234,10 +245,71 @@ function validateIndex(value: unknown): value is EvidenceIndexArtifact {
     typeof value.slug === "string" &&
     typeof value.status === "string" &&
     KNOWN_STATUSES.has(value.status as EvidenceTestStatus) &&
-    typeof value.durationMs === "number" &&
+    isFiniteNumber(value.durationMs) &&
     typeof value.manifestStatus === "string" &&
     typeof value.dbVerificationStatus === "string" &&
-    Array.isArray(value.files)
+    Array.isArray(value.files) &&
+    value.files.every((f) => typeof f === "string")
+  );
+}
+
+function validateResolvedManifestItem(item: unknown): boolean {
+  if (!isRecord(item)) {
+    return false;
+  }
+  if (
+    typeof item.scenarioName !== "string" ||
+    typeof item.variant !== "string" ||
+    typeof item.referenceDate !== "string" ||
+    !(typeof item.seed === "string" || isFiniteNumber(item.seed))
+  ) {
+    return false;
+  }
+  if (!isRecord(item.choices)) {
+    return false;
+  }
+  if (
+    typeof item.choices.customerId !== "string" ||
+    typeof item.choices.paymentMethod !== "string" ||
+    typeof item.choices.paymentMethodSource !== "string" ||
+    !(item.choices.couponCode === null || typeof item.choices.couponCode === "string")
+  ) {
+    return false;
+  }
+  if (
+    !isFiniteNumber(item.subtotalCents) ||
+    !isFiniteNumber(item.discountCents) ||
+    !isFiniteNumber(item.totalCents)
+  ) {
+    return false;
+  }
+  if (
+    item.discountMeta !== null &&
+    !(isRecord(item.discountMeta) && typeof item.discountMeta.capApplied === "boolean")
+  ) {
+    return false;
+  }
+  if (!Array.isArray(item.placeholders)) {
+    return false;
+  }
+  return item.placeholders.every(
+    (p) => isRecord(p) && typeof p.name === "string" && typeof p.value === "string",
+  );
+}
+
+function validateRejectionEntry(entry: unknown): boolean {
+  if (!isRecord(entry) || !isRecord(entry.scenario) || !isRecord(entry.error)) {
+    return false;
+  }
+  const s = entry.scenario;
+  const e = entry.error;
+  return (
+    typeof s.name === "string" &&
+    typeof s.variant === "string" &&
+    (typeof s.seed === "string" || isFiniteNumber(s.seed)) &&
+    (s.couponCode === undefined || typeof s.couponCode === "string") &&
+    typeof e.code === "string" &&
+    typeof e.message === "string"
   );
 }
 
@@ -246,10 +318,10 @@ function validateManifest(value: unknown): value is ManifestArtifact {
     return false;
   }
   if (value.status === "resolved") {
-    return Array.isArray(value.manifests);
+    return Array.isArray(value.manifests) && value.manifests.every(validateResolvedManifestItem);
   }
   if (value.status === "rejected_by_resolver") {
-    return Array.isArray(value.entries);
+    return Array.isArray(value.entries) && value.entries.every(validateRejectionEntry);
   }
   if (value.status === "not_applicable") {
     return typeof value.reason === "string";
@@ -264,10 +336,39 @@ function validateHttpExchanges(value: unknown): value is HttpExchangeRecord[] {
   return value.every(
     (entry) =>
       isRecord(entry) &&
-      typeof entry.sequence === "number" &&
+      isFiniteNumber(entry.sequence) &&
       typeof entry.source === "string" &&
       isRecord(entry.request) &&
-      isRecord(entry.response),
+      typeof entry.request.method === "string" &&
+      typeof entry.request.path === "string" &&
+      isPlainHeaders(entry.request.headers) &&
+      isRecord(entry.response) &&
+      isFiniteNumber(entry.response.status) &&
+      isPlainHeaders(entry.response.headers),
+  );
+}
+
+function validateOrderRow(row: unknown): boolean {
+  return (
+    isRecord(row) &&
+    typeof row.id === "string" &&
+    typeof row.status === "string" &&
+    typeof row.customer_id === "string" &&
+    typeof row.payment_method === "string" &&
+    isFiniteNumber(row.subtotal_cents) &&
+    isFiniteNumber(row.discount_cents) &&
+    isFiniteNumber(row.total_cents)
+  );
+}
+
+function validateOrderItemRow(row: unknown): boolean {
+  return (
+    isRecord(row) &&
+    typeof row.order_id === "string" &&
+    typeof row.product_id === "string" &&
+    isFiniteNumber(row.quantity) &&
+    isFiniteNumber(row.unit_price_cents) &&
+    isFiniteNumber(row.line_total_cents)
   );
 }
 
@@ -279,11 +380,19 @@ function validateDbVerification(value: unknown): value is DbVerificationArtifact
   const countsOk =
     value.counts === null ||
     (isRecord(value.counts) &&
-      typeof value.counts.orders === "number" &&
-      typeof value.counts.orderItems === "number");
+      isFiniteNumber(value.counts.orders) &&
+      isFiniteNumber(value.counts.orderItems));
   const provesOk =
     value.provesNoPersistence === null || typeof value.provesNoPersistence === "boolean";
-  return statusOk && countsOk && provesOk && Array.isArray(value.orders) && Array.isArray(value.orderItems);
+  return (
+    statusOk &&
+    countsOk &&
+    provesOk &&
+    Array.isArray(value.orders) &&
+    value.orders.every(validateOrderRow) &&
+    Array.isArray(value.orderItems) &&
+    value.orderItems.every(validateOrderItemRow)
+  );
 }
 
 function sortProjects(projects: string[]): string[] {
@@ -441,6 +550,13 @@ function safeText(value: unknown, extraDirs: string[]): string {
   return escapeHtml(scrubPersonalPaths(str.replace(/\bBearer\s+\S+/gi, "[REDACTED]"), extraDirs));
 }
 
+function formatSafeNumber(value: unknown, extraDirs: string[]): string {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+  return safeText(value, extraDirs);
+}
+
 function formatJsonBlock(value: unknown, extraDirs: string[]): string {
   const sanitized = redactSensitiveValue(value, extraDirs);
   let json: string;
@@ -458,7 +574,10 @@ function formatJsonBlock(value: unknown, extraDirs: string[]): string {
   return escapeHtml(scrubPersonalPaths(json, extraDirs));
 }
 
-function statusBadge(bundle: LoadedEvidenceBundle): { label: string; className: string } {
+function statusBadge(
+  bundle: LoadedEvidenceBundle,
+  extraDirs: string[] = [],
+): { label: string; className: string } {
   const status = bundle.index.status;
   if (status === "passed") {
     const isNegative =
@@ -472,7 +591,7 @@ function statusBadge(bundle: LoadedEvidenceBundle): { label: string; className: 
   if (status === "skipped") {
     return { label: "Ignorado (skipped)", className: "badge badge-skipped" };
   }
-  return { label: `Falhou (${status})`, className: "badge badge-failed" };
+  return { label: `Falhou (${safeText(status, extraDirs)})`, className: "badge badge-failed" };
 }
 
 function buildBundleHref(bundle: LoadedEvidenceBundle, fileName: string): string {
@@ -501,7 +620,7 @@ function renderManifestSection(manifest: ManifestArtifact, extraDirs: string[]):
           <td><code>${safeText(m.referenceDate, extraDirs)}</code></td>
           <td><code>${safeText(m.choices.customerId, extraDirs)}</code> / <code>${safeText(m.choices.paymentMethod, extraDirs)}</code> (${safeText(m.choices.paymentMethodSource, extraDirs)})</td>
           <td>${coupon}</td>
-          <td>${m.subtotalCents} / ${m.discountCents} / <strong>${m.totalCents}</strong></td>
+          <td>${formatSafeNumber(m.subtotalCents, extraDirs)} / ${formatSafeNumber(m.discountCents, extraDirs)} / <strong>${formatSafeNumber(m.totalCents, extraDirs)}</strong></td>
           <td>${cap}</td>
           <td>${placeholders}</td>
         </tr>`;
@@ -578,16 +697,17 @@ function renderHttpSection(exchanges: HttpExchangeRecord[], extraDirs: string[])
     .map((ex) => {
       const reqHeaders = sanitizeHeaders(ex.request.headers);
       const resHeaders = sanitizeHeaders(ex.response.headers);
-      const statusClass = ex.response.status >= 400 ? "status-error" : "status-ok";
+      const statusNum = typeof ex.response.status === "number" && Number.isFinite(ex.response.status) ? ex.response.status : -1;
+      const statusClass = statusNum >= 400 ? "status-error" : "status-ok";
       const summary = summarizeHttpBody(ex.response.body, extraDirs);
 
       return `<div class="http-item">
         <div class="http-head">
-          <span class="seq">#${ex.sequence}</span>
+          <span class="seq">#${formatSafeNumber(ex.sequence, extraDirs)}</span>
           <code>${safeText(ex.source, extraDirs)}</code>
           <strong>${safeText(ex.request.method, extraDirs)}</strong>
           <code>${safeText(ex.request.path, extraDirs)}</code>
-          <span class="${statusClass}">${ex.response.status}</span>
+          <span class="${statusClass}">${formatSafeNumber(ex.response.status, extraDirs)}</span>
           <span class="muted">${summary}</span>
         </div>
         <details>
@@ -643,8 +763,9 @@ function renderDbSection(db: DbVerificationArtifact, extraDirs: string[]): strin
   const countsText =
     db.counts === null
       ? "counts: null"
-      : `orders: ${db.counts.orders}, orderItems: ${db.counts.orderItems}`;
-  const provesLiteral = db.provesNoPersistence === null ? "null" : String(db.provesNoPersistence);
+      : `orders: ${formatSafeNumber(db.counts.orders, extraDirs)}, orderItems: ${formatSafeNumber(db.counts.orderItems, extraDirs)}`;
+  const provesLiteral =
+    db.provesNoPersistence === null ? "null" : safeText(db.provesNoPersistence, extraDirs);
 
   const banner =
     db.verificationStatus === "verified" && db.provesNoPersistence === true
@@ -661,7 +782,7 @@ function renderDbSection(db: DbVerificationArtifact, extraDirs: string[]): strin
           <td><code>${safeText(order.customer_id, extraDirs)}</code></td>
           <td><code>${safeText(order.payment_method, extraDirs)}</code></td>
           <td>${renderNullableCell(order.coupon_code, extraDirs)}</td>
-          <td>${order.subtotal_cents} / ${order.discount_cents} / <strong>${order.total_cents}</strong></td>
+          <td>${formatSafeNumber(order.subtotal_cents, extraDirs)} / ${formatSafeNumber(order.discount_cents, extraDirs)} / <strong>${formatSafeNumber(order.total_cents, extraDirs)}</strong></td>
           <td>${renderNullableCell(order.discount_cap_applied, extraDirs)}</td>
         </tr>`,
       )
@@ -691,9 +812,9 @@ function renderDbSection(db: DbVerificationArtifact, extraDirs: string[]): strin
         (item) => `<tr>
           <td><code>${safeText(item.order_id, extraDirs)}</code></td>
           <td><code>${safeText(item.product_id, extraDirs)}</code></td>
-          <td>${item.quantity}</td>
-          <td>${item.unit_price_cents}</td>
-          <td>${item.line_total_cents}</td>
+          <td>${formatSafeNumber(item.quantity, extraDirs)}</td>
+          <td>${formatSafeNumber(item.unit_price_cents, extraDirs)}</td>
+          <td>${formatSafeNumber(item.line_total_cents, extraDirs)}</td>
         </tr>`,
       )
       .join("\n");
@@ -800,11 +921,12 @@ function renderInvalidSection(invalid: InvalidEvidenceBundle[], extraDirs: strin
 function renderHtml(params: {
   summary: EvidenceReportSummary;
   bundles: LoadedEvidenceBundle[];
+  renderedCards: string[];
   invalid: InvalidEvidenceBundle[];
   warnings: string[];
   extraDirs: string[];
 }): string {
-  const { summary, bundles, invalid, warnings, extraDirs } = params;
+  const { summary, bundles, renderedCards, invalid, warnings, extraDirs } = params;
 
   const warningsHtml =
     warnings.length === 0
@@ -818,24 +940,27 @@ function renderHtml(params: {
     bundles.length === 0
       ? `<section class="card">
           <p><strong>Nenhum pacote de evidência encontrado.</strong></p>
-          <p class="muted">Execute a suíte Playwright para popular os pacotes em <code>test-results/evidence/</code> antes de gerar o relatório.</p>
+          <p class="muted">Este relatório pode ser gerado vazio quando ainda não há pacotes. Execute a suíte Playwright para popular <code>test-results/evidence/</code> antes de gerar o relatório completo.</p>
         </section>`
       : "";
 
   const indexRows = bundles
     .map((bundle) => {
       const anchor = `#${encodeURIComponent(`${bundle.project}-${bundle.slug}`)}`;
-      const badge = statusBadge(bundle);
-      const proves = bundle.db.provesNoPersistence === null ? "null" : String(bundle.db.provesNoPersistence);
+      const badge = statusBadge(bundle, extraDirs);
+      const proves =
+        bundle.db.provesNoPersistence === null
+          ? "null"
+          : safeText(bundle.db.provesNoPersistence, extraDirs);
       const alertFlag =
         bundle.screenshotIssues.length > 0 || bundle.rejectedFiles.length > 0 ? "⚠" : "—";
       return `<tr>
         <td><code>${safeText(bundle.index.project, extraDirs)}</code></td>
         <td><a href="${anchor}">${safeText(bundle.index.testTitle, extraDirs)}</a></td>
         <td><span class="${badge.className}">${badge.label}</span></td>
-        <td>${bundle.index.durationMs} ms</td>
+        <td>${formatSafeNumber(bundle.index.durationMs, extraDirs)} ms</td>
         <td><code>${safeText(bundle.manifest.status, extraDirs)}</code></td>
-        <td>${bundle.httpExchanges.length}</td>
+        <td>${formatSafeNumber(bundle.httpExchanges.length, extraDirs)}</td>
         <td><code>${safeText(bundle.db.verificationStatus, extraDirs)}</code></td>
         <td><code>${proves}</code></td>
         <td>${alertFlag}</td>
@@ -868,57 +993,14 @@ function renderHtml(params: {
           </div>
         </section>`;
 
-  const cardsHtml = bundles
-    .map((bundle) => {
-      const anchorId = escapeHtml(encodeURIComponent(`${bundle.project}-${bundle.slug}`));
-      const badge = statusBadge(bundle);
-      return `<article class="card scenario-card" id="${anchorId}">
-        <header class="scenario-head">
-          <div>
-            <h3><span class="project-tag">${safeText(bundle.index.project, extraDirs)}</span> ${safeText(bundle.index.testTitle, extraDirs)}</h3>
-            <p class="muted">
-              <code>${safeText(bundle.index.specFile, extraDirs)}</code> ·
-              slug: <code>${safeText(bundle.slug, extraDirs)}</code> ·
-              duração: ${bundle.index.durationMs} ms ·
-              schema: <code>${safeText(bundle.index.schemaVersion, extraDirs)}</code>
-            </p>
-          </div>
-          <span class="${badge.className}">${badge.label}</span>
-        </header>
-
-        <section>
-          <h4>Manifesto</h4>
-          ${renderManifestSection(bundle.manifest, extraDirs)}
-        </section>
-
-        <section>
-          <h4>Trocas HTTP (${bundle.httpExchanges.length})</h4>
-          ${renderHttpSection(bundle.httpExchanges, extraDirs)}
-        </section>
-
-        <section>
-          <h4>Verificação no SQLite</h4>
-          ${renderDbSection(bundle.db, extraDirs)}
-        </section>
-
-        <section>
-          <h4>Screenshots</h4>
-          ${renderScreenshotsSection(bundle, extraDirs)}
-        </section>
-
-        <section>
-          <h4>Arquivos do pacote</h4>
-          ${renderLinksSection(bundle, extraDirs)}
-        </section>
-      </article>`;
-    })
-    .join("\n");
+  const cardsHtml = renderedCards.join("\n");
 
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none';" />
   <title>Relatório de evidências — playwright-api-db-validation</title>
   <style>
     :root {
@@ -1017,12 +1099,60 @@ function renderHtml(params: {
 
     <footer>
       Links relativos apontam para os arquivos dentro desta própria pasta (<code>./&lt;project&gt;/&lt;slug&gt;/&lt;arquivo&gt;</code>).
-      Headers filtrados por allowlist (<code>accept</code>, <code>content-type</code>) e sem caminhos pessoais nos textos.
+      Headers filtrados por allowlist (<code>accept</code>, <code>content-type</code>); redação de segredos e remoção de caminhos pessoais são <strong>best effort</strong> (use apenas dados sintéticos).
+      Relatório vazio pode ser gerado quando não há pacotes.
     </footer>
   </main>
 </body>
 </html>
 `;
+}
+
+export function renderScenarioCard(
+  bundle: LoadedEvidenceBundle,
+  extraDirs: string[] = [],
+): string {
+  const anchorId = escapeHtml(encodeURIComponent(`${bundle.project}-${bundle.slug}`));
+  const badge = statusBadge(bundle, extraDirs);
+  return `<article class="card scenario-card" id="${anchorId}">
+        <header class="scenario-head">
+          <div>
+            <h3><span class="project-tag">${safeText(bundle.index.project, extraDirs)}</span> ${safeText(bundle.index.testTitle, extraDirs)}</h3>
+            <p class="muted">
+              <code>${safeText(bundle.index.specFile, extraDirs)}</code> ·
+              slug: <code>${safeText(bundle.slug, extraDirs)}</code> ·
+              duração: ${formatSafeNumber(bundle.index.durationMs, extraDirs)} ms ·
+              schema: <code>${safeText(bundle.index.schemaVersion, extraDirs)}</code>
+            </p>
+          </div>
+          <span class="${badge.className}">${badge.label}</span>
+        </header>
+
+        <section>
+          <h4>Manifesto</h4>
+          ${renderManifestSection(bundle.manifest, extraDirs)}
+        </section>
+
+        <section>
+          <h4>Trocas HTTP (${formatSafeNumber(bundle.httpExchanges.length, extraDirs)})</h4>
+          ${renderHttpSection(bundle.httpExchanges, extraDirs)}
+        </section>
+
+        <section>
+          <h4>Verificação no SQLite</h4>
+          ${renderDbSection(bundle.db, extraDirs)}
+        </section>
+
+        <section>
+          <h4>Screenshots</h4>
+          ${renderScreenshotsSection(bundle, extraDirs)}
+        </section>
+
+        <section>
+          <h4>Arquivos do pacote</h4>
+          ${renderLinksSection(bundle, extraDirs)}
+        </section>
+      </article>`;
 }
 
 export function generateEvidenceReport(
@@ -1038,11 +1168,29 @@ export function generateEvidenceReport(
 
   const { valid, invalid, warnings } = loadEvidenceBundles(evidenceDir, extraDirs);
 
+  const renderedBundles: LoadedEvidenceBundle[] = [];
+  const renderedCards: string[] = [];
+  const allInvalid: InvalidEvidenceBundle[] = [...invalid];
+
+  for (const bundle of valid) {
+    try {
+      renderedCards.push(renderScenarioCard(bundle, extraDirs));
+      renderedBundles.push(bundle);
+    } catch {
+      allInvalid.push({
+        project: bundle.project,
+        slug: bundle.slug,
+        bundleRelDir: bundle.bundleRelDir,
+        issues: ["Erro ao renderizar pacote com formato interno inesperado."],
+      });
+    }
+  }
+
   const summary: EvidenceReportSummary = {
     generatedAt,
-    totalBundles: valid.length + invalid.length,
-    validBundles: valid.length,
-    invalidBundles: invalid.length,
+    totalBundles: renderedBundles.length + allInvalid.length,
+    validBundles: renderedBundles.length,
+    invalidBundles: allInvalid.length,
     byProject: {
       api: 0,
       e2e: 0,
@@ -1061,7 +1209,7 @@ export function generateEvidenceReport(
     provesNoPersistenceCount: 0,
   };
 
-  for (const bundle of valid) {
+  for (const bundle of renderedBundles) {
     if (bundle.index.project === "api") {
       summary.byProject.api += 1;
     } else if (bundle.index.project === "e2e") {
@@ -1085,8 +1233,9 @@ export function generateEvidenceReport(
 
   const html = renderHtml({
     summary,
-    bundles: valid,
-    invalid,
+    bundles: renderedBundles,
+    renderedCards,
+    invalid: allInvalid,
     warnings,
     extraDirs,
   });
@@ -1098,7 +1247,7 @@ export function generateEvidenceReport(
     html,
     outputFilePath,
     summary,
-    invalidBundles: invalid,
+    invalidBundles: allInvalid,
     warnings,
   };
 }

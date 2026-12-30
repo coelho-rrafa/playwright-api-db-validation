@@ -1,8 +1,8 @@
 # Playwright e organização dos testes
 
-Este documento descreve como os 79 testes estão distribuídos, como os projetos Playwright (`api` e `e2e`) são configurados, como o isolamento funciona, como os specs validam contrato, tipos estritos e SQLite direto, como o pacote e o relatório HTML de evidências são gerados e como o CI executa a suíte.
+Este documento descreve como os 82 testes estão distribuídos, como os projetos Playwright (`api` e `e2e`) são configurados, como o isolamento funciona, como os specs validam contrato, tipos estritos e SQLite direto, como o pacote e o relatório HTML de evidências são gerados e como o CI executa a suíte.
 
-## Distribuição dos 79 testes
+## Distribuição dos 82 testes
 
 | Camada / runner | Arquivo | Qtd | O que cobre |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ Este documento descreve como os 79 testes estão distribuídos, como os projetos
 | Unitário (`node:test`) | [variants-discount.test.ts](../tests/unit/variants-discount.test.ts) | 8 | 5 variantes, variante desconhecida, datas impossíveis de calendário (`M1`) e limites exatos (`M6`: `subtotal == minSubtotalCents`, `expiresAt == referenceDate`, `rawDiscount == capCents`). |
 | Unitário (`node:test`) | [seed-manifest.test.ts](../tests/unit/seed-manifest.test.ts) | 7 | Determinismo por `seed`, variação entre seeds, faixas, campos do manifesto, troca de cliente/cupom e placeholders explícitos (testes 14–20). |
 | Unitário (`node:test`) | [evidence-packager.test.ts](../tests/unit/evidence-packager.test.ts) | 6 | Empacotador de evidência (Fatias E1/E4): slug seguro/anti-colisão, allowlist de headers e proteção contra caminhos pessoais, sucesso, erro com múltiplos subcasos, `not_applicable`/falha e regra estrita de `provesNoPersistence` (`M3`). |
-| Unitário (`node:test`) | [evidence-report.test.ts](../tests/unit/evidence-report.test.ts) | 8 | Gerador HTML estático de relatório (Fatia R1a): sucesso `api`/`e2e`, cenário negativo com `provesNoPersistence: true`, falha real com `not_queried`/`null`, diretório ausente/vazio, pacote incompleto/JSON inválido, screenshot ausente/PNG inválido/path traversal, defesa em profundidade e escape HTML. |
+| Unitário (`node:test`) | [evidence-report.test.ts](../tests/unit/evidence-report.test.ts) | 11 | Gerador HTML estático de relatório (Fatias R1a/R2): sucesso `api`/`e2e`, cenário negativo com `provesNoPersistence: true`, falha real com `not_queried`/`null`, diretório ausente/vazio, pacote incompleto/JSON inválido, screenshot ausente/PNG inválido/path traversal, defesa em profundidade, escape HTML, CSP + coerção numérica/status, formato interno inválido (`try/catch`) e redação por substring segura. |
 | Banco (`node:test`) | [db.test.ts](../tests/api/db.test.ts) | 5 | Persistência com/sem cupom (`NULL`), constraints `CHECK`, `FOREIGN KEY` (item órfão), rollback transacional e ordenação determinística (testes 1–5). |
 | API (`node:test`) | [api.test.ts](../tests/api/api.test.ts) | 12 | `GET /health`, `POST /orders` nas 5 variantes, referências inexistentes, rejeição de campos de cenário/totais, `GET /orders/:id`, `GET /orders`, `GET /orders/%` (`A1` → `400 INVALID_ORDER_ID`) e tipos inválidos (`M6`). |
 | Integração (`node:test`) | [integration-resolver-api-db.test.ts](../tests/api/integration-resolver-api-db.test.ts) | 5 | Fluxo resolver → API → SQLite para as 5 variantes (testes 16–20). |
@@ -18,7 +18,7 @@ Este documento descreve como os 79 testes estão distribuídos, como os projetos
 | Playwright `e2e` | [orders-ui.spec.ts](../tests/e2e/orders-ui.spec.ts) | 6 | 5 variantes pela tela em Chromium headless (UI + API + SQLite) + ação **Limpar** e isolamento visual. |
 | Evidência integrado (`node:test`) | [evidence-integration.test.ts](../tests/evidence/evidence-integration.test.ts) | 7 | **Reexecuta Playwright (`api` + `e2e`, exigindo Chromium)** + cenário controlado de falha E2E ([controlled-failure.spec.ts](../tests/evidence/controlled-failure.spec.ts)) + geração e CLI do relatório HTML sobre pacotes reais em `os.tmpdir()`. |
 
-Subtotais: `36` unitários + `22` API/banco (`58` via `node:test`) + `8` Playwright `api` + `6` Playwright `e2e` + `7` integrados de evidência (`node:test`) = **79 testes**.
+Subtotais: `39` unitários + `22` API/banco (`61` via `node:test`) + `8` Playwright `api` + `6` Playwright `e2e` + `7` integrados de evidência (`node:test`) = **82 testes**.
 
 > **Custo de execução:** `npm run test:evidence` reexecuta toda a suíte Playwright (`api` + `e2e`, exigindo Chromium) mais uma execução controlada de falha E2E. Por isso, `npm run test:all` custa aproximadamente **2×** nas camadas Playwright/E2E.
 
@@ -121,7 +121,7 @@ O script `npm.cmd run report:evidence` ([generate-evidence-report.ts](../scripts
 
 - **Links autocontidos:** referencia os arquivos de cada pacote via caminhos relativos `./<project>/<slug>/<arquivo>`, permitindo navegar abrindo apenas o próprio artefato `evidence` no navegador.
 - **Conteúdo:** resumo da execução (contagens, durações, `verified`/`not_queried` e `provesNoPersistence: true`), índice navegável e bloco por cenário com manifesto resumido, trocas HTTP expansíveis, verificação no SQLite (preservando `null` literal), screenshots E2E (validadas por assinatura PNG) e links dos 4 JSONs.
-- **Tolerância e segurança:** isola pacotes incompletos ou com JSON inválido em `invalidBundles`, rejeita nomes inseguros (`../`), reaplica `SAFE_HEADER_ALLOWLIST`, redige segredos/`Bearer ` como `[REDACTED]`, remove caminhos pessoais e aplica escape HTML em todo texto vindo dos JSONs.
+- **Tolerância e segurança (*best effort*):** isola pacotes incompletos, com JSON inválido ou com formato interno inválido em `invalidBundles` (com validação profunda e `try/catch` por pacote), gera relatório vazio com aviso quando não há pacotes, aplica meta tag CSP restritiva (`default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none';`), coage/escapa campos numéricos e de status, rejeita nomes inseguros (`../`), reaplica `SAFE_HEADER_ALLOWLIST`, redige chaves sensíveis por substring segura e `Bearer ` como `[REDACTED]`, remove caminhos pessoais e escapa HTML em todo texto vindo dos JSONs. A redação de segredos e a remoção de caminhos pessoais são **best effort** e não substituem a regra de usar apenas dados sintéticos.
 - **Limite local:** como `evidence.ts` limpa apenas a pasta do próprio teste ao iniciar, pacotes locais de testes antigos ou renomeados continuam aparecendo no relatório local até limpeza manual de `test-results/evidence/`. No CI o diretório começa limpo.
 
 ## Artefatos em `test-results/`

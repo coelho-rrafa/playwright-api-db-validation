@@ -8,6 +8,7 @@ import {
   generateEvidenceReport,
   isSafeBundleFileName,
   redactSensitiveValue,
+  renderScenarioCard,
   scrubPersonalPaths,
 } from "../../scripts/evidence-report.js";
 import type {
@@ -76,7 +77,7 @@ afterEach(() => {
   }
 });
 
-describe("Fatia R1a — Relatório HTML estático de evidências (testes unitários 1–8)", () => {
+describe("Fatia R1a/R2 — Relatório HTML estático de evidências (testes unitários 1–11)", () => {
   it("1. gera relatório completo com pacotes api e e2e em sucesso e links relativos ./<project>/<slug>/", () => {
     const evidenceDir = createTempDir("pw-r1-full-");
 
@@ -786,6 +787,438 @@ describe("Fatia R1a — Relatório HTML estático de evidências (testes unitár
     assert.equal(result.html.includes("<script>"), false);
     assert.equal(/<script\b/i.test(result.html), false);
     assert.match(result.html, /&lt;script&gt;alert\(&quot;xss&amp;1&quot;\)&lt;\/script&gt;/);
+  });
+
+  it("9. M1: inclui CSP restritivo e escapa/coage campos numéricos e de status com HTML malicioso", () => {
+    const xssScript = `<script>alert(1)</script>`;
+    const xssImg = `<img src=x onerror=alert(2)>`;
+    const xssSvg = `<svg onload=alert(3)>`;
+
+    // Primeiro verifica a meta tag CSP no relatório gerado normalmente
+    const evidenceDir = createTempDir("pw-r2-m1-");
+    writeBundle(evidenceDir, {
+      project: "api",
+      slug: "m1-csp",
+      index: {
+        schemaVersion: "1.0",
+        project: "api",
+        specFile: "tests/playwright/orders-api-db.spec.ts",
+        testTitle: "Teste CSP e coerção",
+        slug: "m1-csp",
+        status: "passed",
+        durationMs: 12,
+        scenarios: [],
+        manifestStatus: "not_applicable",
+        httpExchangeCount: 0,
+        dbVerificationStatus: "not_queried",
+        dbCounts: null,
+        provesNoPersistence: null,
+        files: ["evidence.json", "manifest.json", "http-exchanges.json", "db-verification.json"],
+      },
+      manifest: { status: "not_applicable", reason: "ok" },
+      httpExchanges: [],
+      db: { verificationStatus: "not_queried", counts: null, provesNoPersistence: null, orders: [], orderItems: [] },
+    });
+
+    // Pacote adulterado com strings HTML em status, totais, quantidade e preços
+    const tamperedDir = join(evidenceDir, "api", "m1-tampered");
+    mkdirSync(tamperedDir, { recursive: true });
+    writeJson(join(tamperedDir, "evidence.json"), {
+      schemaVersion: "1.0",
+      project: "api",
+      specFile: "tests/playwright/orders-api-db.spec.ts",
+      testTitle: "Pacote adulterado",
+      slug: "m1-tampered",
+      status: xssScript,
+      durationMs: xssImg,
+      scenarios: [],
+      manifestStatus: "resolved",
+      httpExchangeCount: 1,
+      dbVerificationStatus: "verified",
+      dbCounts: { orders: xssScript, orderItems: xssSvg },
+      provesNoPersistence: false,
+      files: ["evidence.json", "manifest.json", "http-exchanges.json", "db-verification.json"],
+    });
+    writeJson(join(tamperedDir, "manifest.json"), {
+      status: "resolved",
+      manifests: [
+        {
+          scenarioName: "tampered",
+          variant: "cupom_valido",
+          seed: 1,
+          referenceDate: "2026-12-30",
+          roundingPolicy: { formula: "Math.round", status: "placeholder" },
+          choices: {
+            customerId: "cust-padrao",
+            customerName: "Cliente",
+            paymentMethod: "pix",
+            paymentMethodSource: "default",
+            couponCode: null,
+            items: [],
+          },
+          resolvedItems: [],
+          subtotalCents: xssScript,
+          discountCents: xssImg,
+          discountMeta: null,
+          totalCents: xssSvg,
+          placeholders: [],
+        },
+      ],
+    });
+    writeJson(join(tamperedDir, "http-exchanges.json"), [
+      {
+        sequence: xssScript,
+        source: "api_fixture",
+        request: { method: "POST", path: "/orders", headers: {}, body: {} },
+        response: { status: xssImg, headers: {}, body: {} },
+      },
+    ]);
+    writeJson(join(tamperedDir, "db-verification.json"), {
+      verificationStatus: "verified",
+      counts: { orders: xssScript, orderItems: xssSvg },
+      provesNoPersistence: false,
+      orders: [
+        {
+          id: "ord_t",
+          customer_id: "cust-padrao",
+          payment_method: "pix",
+          coupon_code: null,
+          status: xssScript,
+          subtotal_cents: xssScript,
+          discount_cents: xssImg,
+          total_cents: xssSvg,
+          discount_percent: null,
+          discount_cap_cents: null,
+          discount_min_subtotal_cents: null,
+          discount_raw_cents: null,
+          discount_cap_applied: null,
+          rounding_policy: "Math.round",
+          reference_date: "2026-12-30",
+          created_at: "2026-12-30T12:00:00.000Z",
+        },
+      ],
+      orderItems: [
+        {
+          order_id: "ord_t",
+          product_id: "prod-camiseta",
+          product_name: "Camiseta",
+          quantity: xssScript,
+          unit_price_cents: xssImg,
+          line_total_cents: xssSvg,
+        },
+      ],
+    });
+
+    const result = generateEvidenceReport({ evidenceDir, generatedAt: "2026-12-30T12:00:00.000Z" });
+    assert.equal(result.summary.validBundles, 1);
+    assert.equal(result.summary.invalidBundles, 1);
+    assert.match(
+      result.html,
+      /<meta\s+http-equiv="Content-Security-Policy"\s+content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none';"\s*\/>/i,
+    );
+    assert.equal(/<script\b/i.test(result.html), false);
+    assert.equal(/<img\b/i.test(result.html), false);
+    assert.equal(/<svg\b/i.test(result.html), false);
+    assert.equal(/\bonerror=/i.test(result.html), false);
+    assert.equal(/\bonload=/i.test(result.html), false);
+
+    // Também testa renderScenarioCard diretamente caso campos numéricos/status adulterados cheguem ao renderizador
+    const poisonedCard = renderScenarioCard({
+      project: "api",
+      slug: "m1-card",
+      bundleRelDir: "api/m1-card",
+      index: {
+        schemaVersion: "1.0",
+        project: "api",
+        specFile: "tests/playwright/orders-api-db.spec.ts",
+        testTitle: "Card adulterado",
+        slug: "m1-card",
+        status: xssScript as unknown as "failed",
+        durationMs: xssImg as unknown as number,
+        scenarios: [],
+        manifestStatus: "resolved",
+        httpExchangeCount: 1,
+        dbVerificationStatus: "verified",
+        dbCounts: {
+          orders: xssScript as unknown as number,
+          orderItems: xssSvg as unknown as number,
+        },
+        provesNoPersistence: false,
+        files: ["evidence.json", "manifest.json", "http-exchanges.json", "db-verification.json"],
+      },
+      manifest: {
+        status: "resolved",
+        manifests: [
+          {
+            scenarioName: "poison",
+            variant: "sem_cupom",
+            seed: 1,
+            referenceDate: "2026-12-30",
+            roundingPolicy: { formula: "Math.round", status: "placeholder" },
+            choices: {
+              customerId: "cust-padrao",
+              customerName: "Cliente",
+              paymentMethod: "pix",
+              paymentMethodSource: "default",
+              couponCode: null,
+              items: [],
+            },
+            resolvedItems: [],
+            subtotalCents: xssScript as unknown as number,
+            discountCents: xssImg as unknown as number,
+            discountMeta: null,
+            totalCents: xssSvg as unknown as number,
+            placeholders: [],
+          },
+        ],
+      },
+      httpExchanges: [
+        {
+          sequence: xssScript as unknown as number,
+          source: "api_fixture",
+          request: { method: "POST", path: "/orders", headers: {}, body: {} },
+          response: { status: xssImg as unknown as number, headers: {}, body: {} },
+        },
+      ],
+      db: {
+        verificationStatus: "verified",
+        counts: {
+          orders: xssScript as unknown as number,
+          orderItems: xssSvg as unknown as number,
+        },
+        provesNoPersistence: false,
+        orders: [
+          {
+            id: "ord_p",
+            customer_id: "cust-padrao",
+            payment_method: "pix",
+            coupon_code: null,
+            status: xssScript,
+            subtotal_cents: xssScript as unknown as number,
+            discount_cents: xssImg as unknown as number,
+            total_cents: xssSvg as unknown as number,
+            discount_percent: null,
+            discount_cap_cents: null,
+            discount_min_subtotal_cents: null,
+            discount_raw_cents: null,
+            discount_cap_applied: null,
+            rounding_policy: "Math.round",
+            reference_date: "2026-12-30",
+            created_at: "2026-12-30T12:00:00.000Z",
+          },
+        ],
+        orderItems: [
+          {
+            order_id: "ord_p",
+            product_id: "prod-camiseta",
+            product_name: "Camiseta",
+            quantity: xssScript as unknown as number,
+            unit_price_cents: xssImg as unknown as number,
+            line_total_cents: xssSvg as unknown as number,
+          },
+        ],
+      },
+      validScreenshots: [],
+      screenshotIssues: [],
+      rejectedFiles: [],
+    });
+
+    assert.equal(/<script\b/i.test(poisonedCard), false);
+    assert.equal(/<img\b/i.test(poisonedCard), false);
+    assert.equal(/<svg\b/i.test(poisonedCard), false);
+    assert.equal(/<[^>]*\bonerror=/i.test(poisonedCard), false);
+    assert.equal(/<[^>]*\bonload=/i.test(poisonedCard), false);
+    assert.match(poisonedCard, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.match(poisonedCard, /&lt;img src=x onerror=alert\(2\)&gt;/);
+    assert.match(poisonedCard, /&lt;svg onload=alert\(3\)&gt;/);
+  });
+
+  it("10. M2: pacotes com JSON válido no topo e formato interno inválido vão para invalidBundles sem derrubar válidos", () => {
+    const evidenceDir = createTempDir("pw-r2-m2-");
+
+    // 1 pacote válido
+    writeBundle(evidenceDir, {
+      project: "api",
+      slug: "valido",
+      index: {
+        schemaVersion: "1.0",
+        project: "api",
+        specFile: "tests/playwright/orders-api-db.spec.ts",
+        testTitle: "Pacote válido M2",
+        slug: "valido",
+        status: "passed",
+        durationMs: 15,
+        scenarios: [],
+        manifestStatus: "not_applicable",
+        httpExchangeCount: 0,
+        dbVerificationStatus: "not_queried",
+        dbCounts: null,
+        provesNoPersistence: null,
+        files: ["evidence.json", "manifest.json", "http-exchanges.json", "db-verification.json"],
+      },
+      manifest: { status: "not_applicable", reason: "ok" },
+      httpExchanges: [],
+      db: { verificationStatus: "not_queried", counts: null, provesNoPersistence: null, orders: [], orderItems: [] },
+    });
+
+    const baseIndex = (slug: string) => ({
+      schemaVersion: "1.0",
+      project: "api",
+      specFile: "tests/playwright/orders-api-db.spec.ts",
+      testTitle: `Inválido ${slug}`,
+      slug,
+      status: "passed",
+      durationMs: 10,
+      scenarios: [],
+      manifestStatus: "resolved",
+      httpExchangeCount: 1,
+      dbVerificationStatus: "not_queried",
+      dbCounts: null,
+      provesNoPersistence: null,
+      files: ["evidence.json", "manifest.json", "http-exchanges.json", "db-verification.json"],
+    });
+    const baseDb = { verificationStatus: "not_queried", counts: null, provesNoPersistence: null, orders: [], orderItems: [] };
+
+    // Inválido 1: manifesto resolved sem choices
+    const dir1 = join(evidenceDir, "api", "sem-choices");
+    mkdirSync(dir1, { recursive: true });
+    writeJson(join(dir1, "evidence.json"), baseIndex("sem-choices"));
+    writeJson(join(dir1, "manifest.json"), {
+      status: "resolved",
+      manifests: [
+        {
+          scenarioName: "x",
+          variant: "sem_cupom",
+          seed: 1,
+          referenceDate: "2026-12-30",
+          subtotalCents: 100,
+          discountCents: 0,
+          totalCents: 100,
+          discountMeta: null,
+          placeholders: [],
+        },
+      ],
+    });
+    writeJson(join(dir1, "http-exchanges.json"), []);
+    writeJson(join(dir1, "db-verification.json"), baseDb);
+
+    // Inválido 2: manifesto resolved com placeholders inválido
+    const dir2 = join(evidenceDir, "api", "placeholders-invalidos");
+    mkdirSync(dir2, { recursive: true });
+    writeJson(join(dir2, "evidence.json"), baseIndex("placeholders-invalidos"));
+    writeJson(join(dir2, "manifest.json"), {
+      status: "resolved",
+      manifests: [
+        {
+          scenarioName: "x",
+          variant: "sem_cupom",
+          seed: 1,
+          referenceDate: "2026-12-30",
+          choices: {
+            customerId: "cust-padrao",
+            customerName: "Cliente",
+            paymentMethod: "pix",
+            paymentMethodSource: "default",
+            couponCode: null,
+            items: [],
+          },
+          subtotalCents: 100,
+          discountCents: 0,
+          totalCents: 100,
+          discountMeta: null,
+          placeholders: "nao-eh-array",
+        },
+      ],
+    });
+    writeJson(join(dir2, "http-exchanges.json"), []);
+    writeJson(join(dir2, "db-verification.json"), baseDb);
+
+    // Inválido 3: rejected_by_resolver sem scenario/error tipados
+    const dir3 = join(evidenceDir, "api", "rejeicao-invalida");
+    mkdirSync(dir3, { recursive: true });
+    writeJson(join(dir3, "evidence.json"), { ...baseIndex("rejeicao-invalida"), manifestStatus: "rejected_by_resolver" });
+    writeJson(join(dir3, "manifest.json"), {
+      status: "rejected_by_resolver",
+      entries: [{ scenario: null, error: "erro-em-texto" }],
+    });
+    writeJson(join(dir3, "http-exchanges.json"), []);
+    writeJson(join(dir3, "db-verification.json"), baseDb);
+
+    // Inválido 4: HTTP sem request/response tipados
+    const dir4 = join(evidenceDir, "e2e", "http-invalido");
+    mkdirSync(dir4, { recursive: true });
+    writeJson(join(dir4, "evidence.json"), { ...baseIndex("http-invalido"), project: "e2e" });
+    writeJson(join(dir4, "manifest.json"), { status: "not_applicable", reason: "ok" });
+    writeJson(join(dir4, "http-exchanges.json"), [
+      {
+        sequence: 1,
+        source: "browser_ui",
+        request: { method: 123, path: null, headers: ["invalido"] },
+        response: { status: "200", headers: null },
+      },
+    ]);
+    writeJson(join(dir4, "db-verification.json"), baseDb);
+
+    const result = generateEvidenceReport({ evidenceDir, generatedAt: "2026-12-30T12:00:00.000Z" });
+    assert.equal(result.summary.validBundles, 1);
+    assert.equal(result.summary.invalidBundles, 4);
+    assert.match(result.html, /Pacote válido M2/);
+    assert.match(result.html, /api\/sem-choices/);
+    assert.match(result.html, /api\/placeholders-invalidos/);
+    assert.match(result.html, /api\/rejeicao-invalida/);
+    assert.match(result.html, /e2e\/http-invalido/);
+    assert.equal(result.html.includes(evidenceDir), false);
+  });
+
+  it("11. B1/B2/B4/B7: redação por substring segura preserva campos do domínio e rodapé documenta best effort", () => {
+    const sample = {
+      clientSecret: "segredo-1",
+      jwt_secret: "segredo-2",
+      access_token: "segredo-3",
+      refreshToken: "segredo-4",
+      private_key: "segredo-5",
+      userCredentials: "segredo-6",
+      session_id: "segredo-7",
+      customApiKey: "segredo-8",
+      bearerAuth: "segredo-9",
+      couponCode: "DESC10",
+      customerId: "cust-padrao",
+      productId: "prod-camiseta",
+      paymentMethod: "pix",
+      subtotalCents: 10000,
+      discountCents: 1000,
+      totalCents: 9000,
+      observacaoPlaceholder: "registro-sintetico",
+    };
+
+    const redacted = redactSensitiveValue(sample) as Record<string, unknown>;
+    for (const secretKey of [
+      "clientSecret",
+      "jwt_secret",
+      "access_token",
+      "refreshToken",
+      "private_key",
+      "userCredentials",
+      "session_id",
+      "customApiKey",
+      "bearerAuth",
+    ]) {
+      assert.equal(redacted[secretKey], "[REDACTED]", `esperava ${secretKey} redigida`);
+    }
+
+    assert.equal(redacted.couponCode, "DESC10");
+    assert.equal(redacted.customerId, "cust-padrao");
+    assert.equal(redacted.productId, "prod-camiseta");
+    assert.equal(redacted.paymentMethod, "pix");
+    assert.equal(redacted.subtotalCents, 10000);
+    assert.equal(redacted.discountCents, 1000);
+    assert.equal(redacted.totalCents, 9000);
+    assert.equal(redacted.observacaoPlaceholder, "registro-sintetico");
+
+    const evidenceDir = createTempDir("pw-r2-b1-");
+    const result = generateEvidenceReport({ evidenceDir, generatedAt: "2026-12-30T12:00:00.000Z" });
+    assert.match(result.html, /best effort/i);
+    assert.match(result.html, /Nenhum pacote de evidência encontrado/);
   });
 });
 
