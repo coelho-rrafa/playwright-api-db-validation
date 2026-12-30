@@ -123,6 +123,8 @@ test.describe("Fatia 4 — Playwright E2E (UI + API + SQLite)", () => {
     expect(dbState?.order.payment_method).toBe(catalog.defaults.paymentMethod);
     expect(dbState?.items).toHaveLength(1);
     expect(dbState?.items[0]?.product_id).toBe("prod-camiseta");
+    // Prova vermelha controlada temporária (não mergear)
+    expect(order.status, "Falha controlada temporária para prova vermelha do relatório no CI").toBe("PROVA_VERMELHA_CONTROLADA");
   });
 
   test("2. cupom_valido pela tela: DESC10, Math.round, teto não aplicado", async ({
